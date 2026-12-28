@@ -166,35 +166,41 @@ function stationeryEmail(parts: StationeryParts): Email {
     }
   </style>
 </head>
-<body class="cs-bg" style="margin:0;padding:0;background-color:#F4F4F6;font-family:${SANS};">
-  <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#F4F4F6;">${escapeHtml(parts.preheader)}&#847; &zwnj; &nbsp; &#847; &zwnj; &nbsp; &#847; &zwnj; &nbsp; &#847; &zwnj; &nbsp; &#847; &zwnj; &nbsp;</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F4F4F6" class="cs-bg" style="background-color:#F4F4F6;">
+<body class="cs-bg" style="margin:0;padding:0;background-color:#F5F5F1;font-family:${SANS};">
+  <div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#F5F5F1;">${escapeHtml(parts.preheader)}&#847; &zwnj; &nbsp; &#847; &zwnj; &nbsp; &#847; &zwnj; &nbsp; &#847; &zwnj; &nbsp; &#847; &zwnj; &nbsp;</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F5F5F1" class="cs-bg" style="background-color:#F5F5F1;">
     <tr>
       <td align="center" class="cs-outer" style="padding:38px 16px 40px 16px;">
         <!--[if mso]><table role="presentation" width="560" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" class="cs-card" style="max-width:560px;width:100%;background-color:#FFFFFF;border:3px solid #0A0A0A;border-radius:4px;border-collapse:separate;border-spacing:0;box-shadow:6px 6px 0 #0A0A0A;">
-       <tr>
-         <td bgcolor="#0A0A0A" class="cs-head" style="padding:22px 32px;text-align:left;background-color:#0A0A0A;">
-           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-             <tr>
-               <td width="42" valign="middle" style="width:42px;padding-right:14px;">
-                 <table role="presentation" width="42" height="42" cellpadding="0" cellspacing="0" border="0" style="width:42px;height:42px;border-collapse:separate;border-spacing:0;">
-                   <tr>
-                     <td align="center" valign="middle" bgcolor="${accent}" class="cs-seal" style="width:42px;height:42px;background-color:${accent};border:2px solid #FFFFFF;border-radius:4px;font-family:${SERIF};font-size:18px;font-weight:900;line-height:38px;color:${accentText};text-align:center;box-sizing:border-box;">${/chat[- ]?iq/i.test(parts.workspace) ? "IQ" : escapeHtml(initial)}</td>
-                   </tr>
-                 </table>
-               </td>
-               <td valign="middle" style="vertical-align:middle;">
-                 <div style="font-family:${SANS};font-size:17px;font-weight:800;line-height:1.2;color:#FFFFFF;letter-spacing:-0.01em;word-break:break-word;overflow-wrap:break-word;">${escapeHtml(parts.workspace)}</div>
-                 <div style="font-family:${SANS};font-size:12px;line-height:1.4;color:#FFE14D;font-weight:600;padding-top:2px;">${escapeHtml(parts.subtitle)}</div>
-               </td>
-             </tr>
-           </table>
-         </td>
-       </tr>
-       <tr>
-         <td class="cs-body-pad" style="padding:28px 32px 34px 32px;text-align:left;">
-           <h1 class="cs-ink cs-h1" style="margin:0 0 12px 0;font-family:${SERIF};font-size:24px;line-height:1.2;font-weight:800;letter-spacing:-0.02em;color:#0A0A0A;word-break:break-word;overflow-wrap:break-word;">${parts.headingHtml}</h1>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" class="cs-card" style="max-width:560px;width:100%;background-color:#FFFFFF;border-top:2px solid #0A0A0A;border-left:2px solid #0A0A0A;border-right:7px solid #0A0A0A;border-bottom:7px solid #0A0A0A;border-radius:0;border-collapse:separate;border-spacing:0;">
+          <tr>
+            <td bgcolor="#0A0A0A" class="cs-head" style="padding:22px 32px;text-align:left;background-color:#0A0A0A;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td width="44" valign="middle" style="width:44px;padding-right:14px;">
+                    <table role="presentation" width="44" height="44" cellpadding="0" cellspacing="0" border="0" style="width:44px;height:44px;border-collapse:separate;border-spacing:0;">
+                      <tr>
+                        <td align="center" valign="middle" bgcolor="${accent}" class="cs-seal" style="width:44px;height:44px;background-color:${accent};border:2px solid #FFFFFF;border-radius:2px;font-family:${SERIF};font-size:19px;font-weight:900;line-height:40px;color:${accentText};text-align:center;box-sizing:border-box;">${/chat[- ]?iq/i.test(parts.workspace) ? "IQ" : escapeHtml(initial)}</td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td valign="middle" style="vertical-align:middle;">
+                    <div style="font-family:${SANS};font-size:10px;font-weight:700;line-height:1.2;letter-spacing:0.16em;text-transform:uppercase;color:#FFE14D;padding-bottom:3px;">MAKE IT HAPPEN STRATEGIES</div>
+                    <div style="font-family:${SANS};font-size:19px;font-weight:900;line-height:1.15;color:#FFFFFF;letter-spacing:-0.015em;word-break:break-word;overflow-wrap:break-word;">${escapeHtml(parts.workspace)}</div>
+                  </td>
+                  <td align="right" valign="middle" style="vertical-align:middle;text-align:right;">
+                    <div style="font-family:${SANS};font-size:11px;font-weight:700;line-height:1.3;letter-spacing:0.08em;text-transform:uppercase;color:#A3A39A;">${escapeHtml(parts.subtitle)}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td height="5" bgcolor="#FFE14D" style="height:5px;background-color:#FFE14D;font-size:1px;line-height:1px;mso-line-height-rule:exactly;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td class="cs-body-pad" style="padding:30px 32px 34px 32px;text-align:left;">
+              <h1 class="cs-ink cs-h1" style="margin:0 0 12px 0;font-family:${SERIF};font-size:26px;line-height:1.15;font-weight:900;letter-spacing:-0.025em;color:#0A0A0A;word-break:break-word;overflow-wrap:break-word;">${parts.headingHtml}</h1>
               <p class="cs-body" style="margin:0 0 26px 0;font-family:${SANS};font-size:15px;line-height:1.62;color:#4B5563;word-break:break-word;overflow-wrap:break-word;">${parts.introHtml}</p>
               ${parts.bodyHtml}
               <p class="cs-muted" style="margin:24px 0 0 0;font-family:${SANS};font-size:13.5px;line-height:1.62;color:#52525B;word-break:break-word;overflow-wrap:break-word;">${parts.footnoteHtml}</p>
@@ -256,8 +262,8 @@ function ctaWithFallbackHtml(label: string, url: string, theme: EmailTheme): str
   const buttonHtml = href
     ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px 0;max-width:100%;border-collapse:separate;border-spacing:0;">
                 <tr>
-                  <td align="center" bgcolor="${theme.accent}" class="cs-cta" style="background-color:${theme.accent};border:1px solid transparent;border-radius:8px;word-break:break-word;overflow-wrap:anywhere;">
-                    <a href="${escapeHtml(href)}" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:13px 26px;font-family:${SANS};font-size:15px;font-weight:600;line-height:1.2;color:${theme.accentText};text-decoration:none;border-radius:8px;word-break:break-word;overflow-wrap:anywhere;">${escapeHtml(label)}</a>
+                  <td align="center" bgcolor="${theme.accent}" class="cs-cta" style="background-color:${theme.accent};border:2px solid #0A0A0A;border-bottom:4px solid #0A0A0A;border-radius:0;word-break:break-word;overflow-wrap:anywhere;">
+                    <a href="${escapeHtml(href)}" style="display:inline-block;max-width:100%;box-sizing:border-box;padding:13px 26px;font-family:${SANS};font-size:15px;font-weight:800;line-height:1.2;color:${theme.accentText};text-decoration:none;border-radius:0;word-break:break-word;overflow-wrap:anywhere;">${escapeHtml(label)}</a>
                   </td>
                 </tr>
               </table>
@@ -266,7 +272,7 @@ function ctaWithFallbackHtml(label: string, url: string, theme: EmailTheme): str
   const fallbackHtml = href
     ? `<a href="${escapeHtml(href)}" class="cs-url-link" style="color:#4B5563;text-decoration:underline;word-break:break-all;">${escapedUrl}</a>`
     : `<span class="cs-url-link" style="color:#4B5563;word-break:break-all;">${escapedUrl}</span>`;
-  return `${buttonHtml}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F8F9FB" class="cs-panel" style="width:100%;background-color:#F8F9FB;border:1px solid #E5E7EB;border-radius:8px;border-collapse:separate;border-spacing:0;">
+  return `${buttonHtml}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F5F5F1" class="cs-panel" style="width:100%;background-color:#F5F5F1;border:1px solid #D9D9D1;border-left:4px solid #FFE14D;border-radius:0;border-collapse:separate;border-spacing:0;">
                 <tr>
                   <td style="padding:14px 16px;text-align:left;">
                     <div class="cs-muted" style="font-family:${SANS};font-size:11px;font-weight:600;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#52525B;margin:0 0 6px 0;">Or copy this link</div>
@@ -286,7 +292,7 @@ function addressPanelHtml(label: string, url: string): string {
   const addressHtml = href
     ? `<a href="${escapeHtml(href)}" class="cs-link" style="color:#111827;text-decoration:underline;word-break:break-all;">${escapedUrl}</a>`
     : `<span class="cs-ink" style="color:#111827;word-break:break-all;">${escapedUrl}</span>`;
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F8F9FB" class="cs-panel" style="width:100%;background-color:#F8F9FB;border:1px solid #E5E7EB;border-radius:8px;border-collapse:separate;border-spacing:0;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F5F5F1" class="cs-panel" style="width:100%;background-color:#F5F5F1;border:1px solid #D9D9D1;border-left:4px solid #FFE14D;border-radius:0;border-collapse:separate;border-spacing:0;">
                 <tr>
                   <td style="padding:16px 18px;text-align:left;">
                     <div class="cs-muted" style="font-family:${SANS};font-size:11px;font-weight:600;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#52525B;margin:0 0 6px 0;">${escapeHtml(label)}</div>
@@ -300,7 +306,7 @@ function addressPanelHtml(label: string, url: string): string {
 
 /** A soft, link-free summary panel for security alerts and account notices. */
 function infoPanelHtml(label: string, value: string): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F8F9FB" class="cs-panel" style="width:100%;background-color:#F8F9FB;border:1px solid #E5E7EB;border-radius:8px;border-collapse:separate;border-spacing:0;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F5F5F1" class="cs-panel" style="width:100%;background-color:#F5F5F1;border:1px solid #D9D9D1;border-left:4px solid #FFE14D;border-radius:0;border-collapse:separate;border-spacing:0;">
                 <tr>
                   <td style="padding:16px 18px;text-align:left;">
                     <div class="cs-muted" style="font-family:${SANS};font-size:11px;font-weight:600;line-height:1.4;letter-spacing:0.12em;text-transform:uppercase;color:#52525B;margin:0 0 6px 0;">${escapeHtml(label)}</div>

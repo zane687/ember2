@@ -973,7 +973,6 @@ describe("Cameras in a hang", () => {
     const linuses = await welcomed(room, linus);
     for (const socket of [adas, graces]) await publishMicrophone(socket);
     const fromAda = await showing(sfu, adas);
-    await showing(sfu, graces);
     await listen(linuses, true);
     const voices = newest(sfu);
 
@@ -986,14 +985,17 @@ describe("Cameras in a hang", () => {
     const pictures = newest(sfu);
     expect(pictures).not.toBe(voices);
     expect(sfu.asked.at(-2)).toMatchObject({ path: `/sessions/${pictures}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromAda, trackName: "video" }] } });
-    // Asking for Grace's as well adds hers, and asking for hers alone has the SFU close Ada's.
-    expect((await watch(linuses, [ada.user.id, grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
-    expect(await watch(linuses, [grace.user.id])).toBeNull();
+    // Once Ada turns hers off and Grace turns hers on, asking for Grace's closes Ada's and adds hers.
+    adas.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(adas);
+    await showing(sfu, graces);
+    expect((await watch(linuses, [grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
     expect(closedOn(sfu, pictures)).toEqual(["0"]);
     // Himself, or someone who isn't in the hang, is nobody to watch.
-    expect(await watch(linuses, [grace.user.id, linus.user.id, "nobody"])).toBeNull();
-    expect(await watch(linuses, [])).toBeNull();
+    expect(await watch(linuses, [grace.user.id])).toBeNull();
+    expect(await watch(linuses, [linus.user.id])).toBeNull();
     expect(closedOn(sfu, pictures)).toEqual(["0", "1"]);
+    expect(await watch(linuses, [])).toBeNull();
     expect((await remembered(room))[2]).toMatchObject({ receiving: { sessionId: voices, heard: [{ kind: "audio" }, { kind: "audio" }] }, cameras: { receiving: { sessionId: pictures, heard: [] } } });
 
     // A tab that asks to listen, as one from before there were cameras does, is offered voices alone, and asking to watch changes nothing it hears.
@@ -1048,7 +1050,7 @@ describe("Cameras in a hang", () => {
     await vi.waitFor(() => expect(closedOn(sfu, voice)).toEqual(["0"]));
   });
 
-  it("shows twenty-five cameras, and refuses the next until one goes off", async () => {
+  it("shows one camera, and refuses the next until it goes off", async () => {
     const { sfu } = await hangsOn();
     const room = await freshRoom("cameras-full");
     const sockets = await crowd(room, MAX_HANG_PEOPLE);
@@ -1063,7 +1065,7 @@ describe("Cameras in a hang", () => {
     expect(await next.next("error")).toEqual({ type: "error", message: CAMERAS_FULL, failed: "huddle.publish", kind: "video", refused: true });
     expect(sfu.asked).toHaveLength(asked);
 
-    // Someone can watch them all while hearing everyone: what a socket remembers of both fits it.
+    // Someone can watch the active camera while hearing everyone: what a socket remembers of both fits it.
     await listen(last, true);
     const offer = await watch(
       last,
@@ -1089,32 +1091,26 @@ describe("Cameras in a hang", () => {
     expect((await remembered(room)).filter(({ cameras }) => cameras?.publishing)).toHaveLength(MAX_HANG_CAMERAS);
   });
 
-  it("refuses cameras once its check hears that an administrator has them off, and takes down the ones that are on, a few a check", async () => {
+  it("refuses cameras once its check hears that an administrator has them off, and takes down the one that is on", async () => {
     const { ada, sfu } = await hangsOn();
     const room = await freshRoom("cameras-off");
-    const sockets = await crowd(room, 10);
+    const sockets = await crowd(room, 3);
     const microphones: string[] = [];
     for (const socket of sockets) microphones.push(await publishing(sfu, socket));
-    const cameras: string[] = [];
-    for (const socket of sockets) cameras.push(await showing(sfu, socket));
+    const cameraId = await showing(sfu, sockets[0]!);
     const watcher = sockets.at(-1)!;
     await reached(watcher);
     const heard = watcher.log.length;
     const stillShown = async () => (await remembered(room)).filter(({ cameras }) => cameras?.publishing).length;
 
-    // Each tab hears why its camera went off, the others that they can't watch it, and the SFU closes it: the first eight to have joined.
+    // The tab hears why its camera went off, the others that they can't watch it, and the SFU closes it.
     await switchCameras(ada, false);
     await ring(room);
-    for (const socket of sockets.slice(0, 8)) expect(await socket.next("error")).toEqual(CAMERA_OFF);
-    await vi.waitFor(() => expect(cameras.slice(0, 8).map((id) => closedOn(sfu, id))).toEqual(cameras.slice(0, 8).map(() => ["0"])));
+    expect(await sockets[0]!.next("error")).toEqual(CAMERA_OFF);
+    await vi.waitFor(() => expect(closedOn(sfu, cameraId)).toEqual(["0"]));
     await reached(watcher);
     const changed = watcher.log.slice(heard).filter(({ type }) => type === "huddle.changed");
-    expect(changed).toEqual(sockets.slice(0, 8).map((_, n) => ({ type: "huddle.changed", person: { user: { id: `person-${n}`, name: `Person ${n}` }, muted: false, audio: true, video: false, screen: false } })));
-    expect(await stillShown()).toBe(2);
-    // And the rest at the next.
-    await ring(room);
-    for (const socket of sockets.slice(8)) expect(await socket.next("error")).toEqual(CAMERA_OFF);
-    await vi.waitFor(() => expect(cameras.map((id) => closedOn(sfu, id))).toEqual(cameras.map(() => ["0"])));
+    expect(changed).toEqual([{ type: "huddle.changed", person: { user: { id: "person-0", name: "Person 0" }, muted: false, audio: true, video: false, screen: false } }]);
     expect(await stillShown()).toBe(0);
     // Their microphones go on as they were, and a check with no camera on asks the SFU nothing.
     expect(microphones.map((id) => closedOn(sfu, id))).toEqual(microphones.map(() => []));
@@ -1127,7 +1123,7 @@ describe("Cameras in a hang", () => {
     expect(await sockets[0]!.next("error")).toEqual(CAMERA_OFF);
     expect(sfu.asked).toHaveLength(asked);
 
-    // On again, cameras go on as before.
+    // On again, a camera goes on as before.
     await switchCameras(ada, true);
     await ring(room);
     await showing(sfu, sockets[0]!, "a camera once they're on");
@@ -1173,14 +1169,14 @@ describe("Cameras in a hang", () => {
     const adas = await welcomed(room, ada);
     const graces = await welcomed(room, grace);
     const adasOwn = [await publishing(sfu, adas), await showing(sfu, adas)];
-    const gracesOwn = [await publishing(sfu, graces), await showing(sfu, graces)];
+    const gracesOwn = [await publishing(sfu, graces)];
     await listen(graces, true);
     gracesOwn.push(newest(sfu));
     await watch(graces, [ada.user.id], true);
     gracesOwn.push(newest(sfu));
 
     graces.leave();
-    await vi.waitFor(() => expect(gracesOwn.map((id) => closedOn(sfu, id))).toEqual([["0"], ["0"], ["0"], ["0"]]));
+    await vi.waitFor(() => expect(gracesOwn.map((id) => closedOn(sfu, id))).toEqual([["0"], ["0"], ["0"]]));
     expect(adasOwn.map((id) => closedOn(sfu, id))).toEqual([[], []]);
     expect(await adas.next("huddle.left")).toEqual({ type: "huddle.left", userId: grace.user.id });
     expect(await kept(room, "huddleUnclosed")).toBeUndefined();
@@ -1193,17 +1189,17 @@ describe("Cameras in a hang", () => {
     const adas = await welcomed(room, ada);
     const graces = await welcomed(room, grace);
     const [adasVoice, adasPicture] = [await publishing(sfu, adas), await showing(sfu, adas)];
-    const [gracesVoice, gracesPicture] = [await publishing(sfu, graces), await showing(sfu, graces)];
+    const gracesVoice = await publishing(sfu, graces);
     await watch(graces, [ada.user.id], true);
     const asked = sfu.asked.length;
 
     expect((await api(`/api/rooms/${room}`, { method: "DELETE", headers: { Cookie: ada.cookie } })).status).toBe(204);
-    await vi.waitFor(() => expect(sfu.asked).toHaveLength(asked + 4));
+    await vi.waitFor(() => expect(sfu.asked).toHaveLength(asked + 3));
     await sleep(20);
-    expect(sfu.asked.slice(asked).map(({ path }) => path)).toEqual([adasVoice, gracesVoice, adasPicture, gracesPicture].map((id) => `/sessions/${id}/tracks/close`));
+    expect(sfu.asked.slice(asked).map(({ path }) => path)).toEqual([adasVoice, gracesVoice, adasPicture].map((id) => `/sessions/${id}/tracks/close`));
   });
 
-  it("asks the SFU no more than an event may when a full hang ends with its room: to close every microphone, and the cameras from its alarm, before the room is erased", async () => {
+  it("asks the SFU no more than an event may when a full hang ends with its room: to close every microphone, and the camera from its alarm, before the room is erased", async () => {
     const { ada, sfu } = await hangsOn();
     const room = (await createRoom("Crowded", { as: ada })).id;
     const sockets = await crowd(room, MAX_HANG_PEOPLE);
@@ -1223,17 +1219,12 @@ describe("Cameras in a hang", () => {
     await vi.waitFor(() => expect(sfu.asked.length - asked).toBe(MAX_HANG_PEOPLE));
     await sleep(20);
     expect(sessionsAsked()).toEqual([...microphones].sort());
-    // The cameras wait for the room's alarm, which comes within a check for them, and no longer when the room is to be erased.
+    // The camera waits for the room's alarm, which comes within a check for it, and no longer when the room is to be erased.
     await vi.waitFor(async () => expect(await kept(room, "huddleUnclosed")).toMatchObject(cameras.map((sessionId) => ({ appId: APP.appId, sessionId, mids: ["0"] }))));
     await vi.waitFor(async () => expect(await alarmOf(room)).toBeLessThanOrEqual(Date.now() + HANG_CHECK_MS));
     const eraseDue = (await kept(room, "eraseDue")) as number;
     expect(eraseDue).toBeGreaterThanOrEqual(deletedAt + REVOCATIONS_KEPT_MS);
 
-    // A few sessions an alarm, until none is left.
-    await ring(room);
-    expect(await kept(room, "huddleUnclosed")).toHaveLength(MAX_HANG_CAMERAS - 10);
-    expect(await alarmOf(room)).toBeLessThanOrEqual(Date.now() + HANG_CHECK_MS);
-    await ring(room);
     await ring(room);
     expect(cameras.map((id) => closedOn(sfu, id))).toEqual(cameras.map(() => ["0"]));
     expect(sessionsAsked()).toEqual([...microphones, ...cameras].sort());
@@ -1336,16 +1327,18 @@ describe("Cameras in a hang", () => {
     const voices = newest(sfu);
     await watch(graces, [ada.user.id], true);
     const pictures = newest(sfu);
+    adas.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(adas);
     await showing(sfu, linuses);
     sfu.refuse(/tracks\/new$/, 503, "temporarily_unavailable_error");
-    graces.send({ type: "huddle.listen", kind: "video", watch: [ada.user.id, linus.user.id] });
+    graces.send({ type: "huddle.listen", kind: "video", watch: [linus.user.id] });
     expect(await graces.next("error")).toEqual(failed("huddle.listen", "video"));
     await vi.waitFor(() => expect(closedOn(sfu, pictures)).toEqual(["0"]));
     const hers = (await remembered(room))[1]!;
     expect(hers.receiving).toMatchObject({ sessionId: voices, heard: [{ kind: "audio" }] });
     expect(hers.cameras).toEqual({});
     expect(closedOn(sfu, voices)).toEqual([]);
-    expect((await watch(graces, [ada.user.id, linus.user.id], true))!.tracks).toHaveLength(2);
+    expect((await watch(graces, [linus.user.id], true))!.tracks).toHaveLength(1);
     expect(newest(sfu)).not.toBe(pictures);
   });
 });
@@ -1365,12 +1358,10 @@ describe("A camera's sizes in a hang", () => {
     const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
-    const fromGrace = await showing(sfu, graces, "Grace's camera");
-    expect(await remembered(room)).toMatchObject([{ cameras: { publishing: { sessionId: fromAda, sizes: { medium: "a", small: "b" } } } }, { cameras: { publishing: { sessionId: fromGrace } } }, {}]);
-    expect((await remembered(room))[1]!.cameras!.publishing).not.toHaveProperty("sizes");
+    expect(await remembered(room)).toMatchObject([{ cameras: { publishing: { sessionId: fromAda, sizes: { medium: "a", small: "b" } } } }, {}, {}]);
 
-    // Large, unless the tab says small: of Ada's, which is sent in both, and Grace's is asked for as it is.
-    expect((await watch(linuses, [ada.user.id, grace.user.id], true))!.tracks).toHaveLength(2);
+    // Large, unless the tab says small.
+    expect((await watch(linuses, [ada.user.id], true))!.tracks).toHaveLength(1);
     const pictures = newest(sfu);
     expect(sfu.asked.at(-2)).toEqual({
       appId: APP.appId,
@@ -1378,18 +1369,15 @@ describe("A camera's sizes in a hang", () => {
       path: `/sessions/${pictures}/tracks/new`,
       sessionId: pictures,
       body: {
-        tracks: [
-          { location: "remote", sessionId: fromAda, trackName: "video", simulcast: sizeOf("a") },
-          { location: "remote", sessionId: fromGrace, trackName: "video" },
-        ],
+        tracks: [{ location: "remote", sessionId: fromAda, trackName: "video", simulcast: sizeOf("a") }],
       },
     });
     const watched = async () => (await remembered(room))[2]!.cameras!.receiving;
-    expect(await watched()).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video", size: "a" }, { mid: "1", from: fromGrace, kind: "video" }] });
+    expect(await watched()).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video", size: "a" }] });
 
-    // Shown small, Ada's is sent small from then on, on the media section that carries it, and Grace's is left as it is.
+    // Shown small, Ada's is sent small from then on, on the media section that carries it.
     let asked = sfu.asked.length;
-    expect(await watchSmall(linuses, [ada.user.id, grace.user.id])).toBeNull();
+    expect(await watchSmall(linuses, [ada.user.id])).toBeNull();
     expect(sfu.asked.slice(asked)).toEqual([
       {
         appId: APP.appId,
@@ -1400,14 +1388,14 @@ describe("A camera's sizes in a hang", () => {
       },
     ]);
     expect(sfu.sessions.get(pictures)!.pulled.get("0")).toEqual({ sessionId: fromAda, trackName: "video", rid: "b" });
-    expect(await watched()).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video", size: "b" }, { mid: "1", from: fromGrace, kind: "video" }] });
+    expect(await watched()).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video", size: "b" }] });
 
     // Which the room remembers while it hibernates: asked again, the SFU is asked nothing, and asked for large, to change it back.
     await evictDurableObject(roomStub(room));
     asked = sfu.asked.length;
-    expect(await watchSmall(linuses, [ada.user.id, grace.user.id])).toBeNull();
+    expect(await watchSmall(linuses, [ada.user.id])).toBeNull();
     expect(sfu.asked).toHaveLength(asked);
-    expect(await watch(linuses, [ada.user.id, grace.user.id])).toBeNull();
+    expect(await watch(linuses, [ada.user.id])).toBeNull();
     expect(sfu.asked.slice(asked)).toMatchObject([{ path: `/sessions/${pictures}/tracks/update`, body: { tracks: [{ sessionId: fromAda, mid: "0", simulcast: sizeOf("a") }] } }]);
     expect(sfu.sessions.get(pictures)!.pulled.get("0")!.rid).toBe("a");
 
@@ -1416,6 +1404,17 @@ describe("A camera's sizes in a hang", () => {
     expect((await watchSmall(margarets, [ada.user.id], true))!.tracks).toEqual([{ mid: "0", kind: "video", userId: ada.user.id }]);
     expect(sfu.asked.at(-2)!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromAda, trackName: "video", simulcast: sizeOf("b") }] });
     expect((await remembered(room))[3]!.cameras!.receiving!.heard).toEqual([{ mid: "0", from: fromAda, kind: "video", size: "b" }]);
+
+    // Once Ada turns hers off, Grace's single-size camera is asked for as it is.
+    adas.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(adas);
+    const fromGrace = await showing(sfu, graces, "Grace's camera");
+    expect((await remembered(room))[1]!.cameras!.publishing).not.toHaveProperty("sizes");
+    expect((await watchSmall(linuses, [grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
+    expect(sfu.asked.at(-2)!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video" }] });
+    asked = sfu.asked.length;
+    expect(await watch(linuses, [grace.user.id])).toBeNull();
+    expect(sfu.asked).toHaveLength(asked);
   });
 
   it("has a tab sent the size its tiles show cameras in, of a camera sent in three: the largest for large tiles, the middle one for medium, and the smallest for small", async () => {
@@ -1454,47 +1453,48 @@ describe("A camera's sizes in a hang", () => {
     const adas = await welcomed(room, ada);
     const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
-    // Ada's comes at Standard, in a medium size and a small one, and Grace's from a tab from before three sizes, in two.
+    // Ada's comes at Standard, in a medium size and a small one.
     const fromAda = await showing(sfu, adas, inSizes("c;b"));
-    const fromGrace = await showing(sfu, graces, inSizes("b;a"));
-    expect(await remembered(room)).toMatchObject([{ cameras: { publishing: { sizes: { medium: "b", small: "c" } } } }, { cameras: { publishing: { sizes: { medium: "a", small: "b" } } } }, {}]);
+    expect((await remembered(room))[0]).toMatchObject({ cameras: { publishing: { sizes: { medium: "b", small: "c" } } } });
 
-    // Shown large, each is sent in the largest it is.
-    expect((await watch(linuses, [ada.user.id, grace.user.id], true))!.tracks).toHaveLength(2);
+    // Shown large, hers is sent in the largest it is.
+    expect((await watch(linuses, [ada.user.id], true))!.tracks).toHaveLength(1);
     const pictures = newest(sfu);
     expect(sfu.asked.at(-2)!.body).toEqual({
-      tracks: [
-        { location: "remote", sessionId: fromAda, trackName: "video", simulcast: sizeOf("b") },
-        { location: "remote", sessionId: fromGrace, trackName: "video", simulcast: sizeOf("a") },
-      ],
+      tracks: [{ location: "remote", sessionId: fromAda, trackName: "video", simulcast: sizeOf("b") }],
     });
     // Which is a medium one too.
     let asked = sfu.asked.length;
-    expect(await watchIn("medium", linuses, [ada.user.id, grace.user.id])).toBeNull();
+    expect(await watchIn("medium", linuses, [ada.user.id])).toBeNull();
     expect(sfu.asked).toHaveLength(asked);
-    // Shown small, each is sent in its smallest, in one request.
-    expect(await watchSmall(linuses, [ada.user.id, grace.user.id])).toBeNull();
+    // Shown small, hers is sent in its smallest.
+    expect(await watchSmall(linuses, [ada.user.id])).toBeNull();
     expect(sfu.asked.slice(asked).map(({ path, body }) => ({ path, body }))).toEqual([
       {
         path: `/sessions/${pictures}/tracks/update`,
-        body: {
-          tracks: [
-            { location: "remote", sessionId: fromAda, trackName: "video", mid: "0", simulcast: sizeOf("c") },
-            { location: "remote", sessionId: fromGrace, trackName: "video", mid: "1", simulcast: sizeOf("b") },
-          ],
-        },
+        body: { tracks: [{ location: "remote", sessionId: fromAda, trackName: "video", mid: "0", simulcast: sizeOf("c") }] },
       },
     ]);
-    // And shown medium again, each in its medium one.
+    // And shown medium again, in its medium one.
     asked = sfu.asked.length;
-    expect(await watchIn("medium", linuses, [ada.user.id, grace.user.id])).toBeNull();
+    expect(await watchIn("medium", linuses, [ada.user.id])).toBeNull();
     expect(sfu.asked.slice(asked).map(({ body }) => body)).toEqual([
-      {
-        tracks: [
-          { location: "remote", sessionId: fromAda, trackName: "video", mid: "0", simulcast: sizeOf("b") },
-          { location: "remote", sessionId: fromGrace, trackName: "video", mid: "1", simulcast: sizeOf("a") },
-        ],
-      },
+      { tracks: [{ location: "remote", sessionId: fromAda, trackName: "video", mid: "0", simulcast: sizeOf("b") }] },
+    ]);
+
+    // Once Ada turns hers off, Grace's from before three sizes uses its two sizes the same way.
+    adas.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(adas);
+    const fromGrace = await showing(sfu, graces, inSizes("b;a"));
+    expect((await remembered(room))[1]).toMatchObject({ cameras: { publishing: { sizes: { medium: "a", small: "b" } } } });
+    expect((await watch(linuses, [grace.user.id]))!.tracks).toHaveLength(1);
+    expect(sfu.asked.at(-2)!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video", simulcast: sizeOf("a") }] });
+    asked = sfu.asked.length;
+    expect(await watchIn("medium", linuses, [grace.user.id])).toBeNull();
+    expect(sfu.asked).toHaveLength(asked);
+    expect(await watchSmall(linuses, [grace.user.id])).toBeNull();
+    expect(sfu.asked.slice(asked).map(({ body }) => body)).toEqual([
+      { tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video", mid: "1", simulcast: sizeOf("b") }] },
     ]);
   });
 
@@ -1528,41 +1528,39 @@ describe("A camera's sizes in a hang", () => {
     ]);
   });
 
-  it("changes the sizes of the cameras a tab watches before it offers it anyone new, in one request, and asks for the new ones in the size it shows now", async () => {
+  it("changes the size of a camera before offering a replacement, and asks for the new one in the size shown now", async () => {
     const { ada, sfu } = await hangsOn();
     const room = await freshRoom("sizes-and-more");
-    const [grace, linus, margaret] = [await signIn("Grace"), await signIn("Linus"), await signIn("Margaret")];
+    const [grace, margaret] = [await signIn("Grace"), await signIn("Margaret")];
     const adas = await welcomed(room, ada);
     const graces = await welcomed(room, grace);
-    const linuses = await welcomed(room, linus);
     const margarets = await welcomed(room, margaret);
     const fromAda = await showing(sfu, adas, inSizes());
-    const fromGrace = await showing(sfu, graces, inSizes("a;b"));
-    await watch(margarets, [ada.user.id, grace.user.id], true);
+    await watch(margarets, [ada.user.id], true);
     const pictures = newest(sfu);
-    const fromLinus = await showing(sfu, linuses, inSizes());
 
     const asked = sfu.asked.length;
-    expect((await watchSmall(margarets, [ada.user.id, grace.user.id, linus.user.id]))!.tracks).toEqual([{ mid: "2", kind: "video", userId: linus.user.id }]);
+    expect(await watchSmall(margarets, [ada.user.id])).toBeNull();
     expect(sfu.asked.slice(asked).map(({ method, path, body }) => ({ method, path, body }))).toEqual([
       {
         method: "PUT",
         path: `/sessions/${pictures}/tracks/update`,
-        body: {
-          tracks: [
-            { location: "remote", sessionId: fromAda, trackName: "video", mid: "0", simulcast: sizeOf("b") },
-            { location: "remote", sessionId: fromGrace, trackName: "video", mid: "1", simulcast: sizeOf("b") },
-          ],
-        },
+        body: { tracks: [{ location: "remote", sessionId: fromAda, trackName: "video", mid: "0", simulcast: sizeOf("b") }] },
       },
-      { method: "POST", path: `/sessions/${pictures}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromLinus, trackName: "video", simulcast: sizeOf("b") }] } },
+    ]);
+    expect((await remembered(room))[2]!.cameras!.receiving!.heard.map(({ mid, size }) => ({ mid, size }))).toEqual([{ mid: "0", size: "b" }]);
+
+    adas.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(adas);
+    const fromGrace = await showing(sfu, graces, inSizes("a;b"));
+    const nextAsked = sfu.asked.length;
+    expect((await watchSmall(margarets, [grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
+    expect(sfu.asked.slice(nextAsked).map(({ method, path, body }) => ({ method, path, body }))).toEqual([
+      { method: "PUT", path: `/sessions/${pictures}/tracks/close`, body: { tracks: [{ mid: "0" }], force: true } },
+      { method: "POST", path: `/sessions/${pictures}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video", simulcast: sizeOf("b") }] } },
       { method: "PUT", path: `/sessions/${pictures}/renegotiate`, body: { sessionDescription: { type: "answer", sdp: expect.any(String) as string } } },
     ]);
-    expect((await remembered(room))[3]!.cameras!.receiving!.heard.map(({ mid, size }) => ({ mid, size }))).toEqual([
-      { mid: "0", size: "b" },
-      { mid: "1", size: "b" },
-      { mid: "2", size: "b" },
-    ]);
+    expect((await remembered(room))[2]!.cameras!.receiving!.heard.map(({ mid, size }) => ({ mid, size }))).toEqual([{ mid: "1", size: "b" }]);
   });
 
   it("takes a camera to be sent in one size unless its offer sends both and the SFU's answer takes both", async () => {
@@ -1576,7 +1574,17 @@ describe("A camera's sizes in a hang", () => {
     // Sizes of other names, which the room has no word for, and a screen, which comes in one.
     const fromAda = await showing(sfu, adas, inSizes("f;h;q"));
     const screenOfAda = await sharing(sfu, adas, inSizes());
+    await watchSmall(margarets, [ada.user.id], true);
+    expect(sfu.asked.at(-2)!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromAda, trackName: "video" }] });
+    await watch(linuses, [ada.user.id], true, "screen");
+    expect(sfu.asked.at(-2)!.body).toEqual({ tracks: [{ location: "remote", sessionId: screenOfAda, trackName: "screen" }] });
+    let asked = sfu.asked.length;
+    expect(await watch(margarets, [ada.user.id])).toBeNull();
+    expect(sfu.asked).toHaveLength(asked);
+
     // An SFU that takes one size has the browser send one, whatever its offer said.
+    adas.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(adas);
     sfu.takeOneSize();
     graces.send(camera(inSizes()));
     expect((await graces.next("huddle.published")).sdp).not.toContain("a=simulcast");
@@ -1584,89 +1592,72 @@ describe("A camera's sizes in a hang", () => {
     await reached(graces);
     const fromGrace = sfu.publishers.at(-1)!;
     for (const { cameras, screens } of await remembered(room)) for (const publishing of [cameras?.publishing, screens?.publishing]) if (publishing) expect(publishing).not.toHaveProperty("sizes");
-
-    await watchSmall(margarets, [ada.user.id, grace.user.id], true);
-    expect(sfu.asked.at(-2)!.body).toEqual({
-      tracks: [
-        { location: "remote", sessionId: fromAda, trackName: "video" },
-        { location: "remote", sessionId: fromGrace, trackName: "video" },
-      ],
-    });
-    await watch(linuses, [ada.user.id], true, "screen");
-    expect(sfu.asked.at(-2)!.body).toEqual({ tracks: [{ location: "remote", sessionId: screenOfAda, trackName: "screen" }] });
-    // Nothing of theirs has a size to change.
-    const asked = sfu.asked.length;
-    expect(await watch(margarets, [ada.user.id, grace.user.id])).toBeNull();
+    await watchSmall(margarets, [grace.user.id]);
+    expect(sfu.asked.at(-2)!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video" }] });
+    // Nothing of hers has a size to change.
+    asked = sfu.asked.length;
+    expect(await watch(margarets, [grace.user.id])).toBeNull();
     expect(sfu.asked).toHaveLength(asked);
   });
 
-  it("offers a tab a change of sizes that takes an offer, and anyone new once it has answered that", async () => {
+  it("offers a tab a change of sizes that takes an offer, and ignores further listen requests until it has answered that", async () => {
     const { ada, sfu } = await hangsOn();
     const room = await freshRoom("sizes-offered");
-    const [grace, linus] = [await signIn("Grace"), await signIn("Linus")];
+    const linus = await signIn("Linus");
     const adas = await welcomed(room, ada);
-    const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
     await watch(linuses, [ada.user.id], true);
     const pictures = newest(sfu);
-    const fromGrace = await showing(sfu, graces, inSizes());
 
     sfu.answerInstead(/\/tracks\/update$/, () => {
       sfu.sessions.get(pictures)!.offering = true;
       return Response.json({ requiresImmediateRenegotiation: true, sessionDescription: { type: "offer", sdp: "an offer of other sizes" }, tracks: [{ mid: "0", sessionId: fromAda, trackName: "video" }] });
     });
     const asked = sfu.asked.length;
-    linuses.send({ type: "huddle.listen", kind: "video", watch: [ada.user.id, grace.user.id], small: true });
+    linuses.send({ type: "huddle.listen", kind: "video", watch: [ada.user.id], small: true });
     expect(await linuses.next("huddle.offer")).toEqual({ type: "huddle.offer", kind: "video", sdp: "an offer of other sizes", tracks: [] });
-    // Grace's waits: the session takes nothing more until that offer is answered.
     expect(sfu.asked.slice(asked).map(({ path }) => path)).toEqual([`/sessions/${pictures}/tracks/update`]);
-    expect((await remembered(room))[2]!.cameras!.receiving).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video", size: "b" }], offered: [] });
-    linuses.send({ type: "huddle.listen", kind: "video", watch: [ada.user.id, grace.user.id], small: true });
+    expect((await remembered(room))[1]!.cameras!.receiving).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video", size: "b" }], offered: [] });
+    linuses.send({ type: "huddle.listen", kind: "video", watch: [ada.user.id], small: true });
     await reached(linuses);
     expect(sfu.asked.slice(asked)).toHaveLength(1);
 
     linuses.send({ type: "huddle.answer", kind: "video", sdp: "Linus's answer" });
     expect(await linuses.next("huddle.listening")).toEqual({ type: "huddle.listening", kind: "video" });
     expect(sfu.sessions.get(pictures)!.answers).toContain("Linus's answer");
-    expect((await remembered(room))[2]!.cameras!.receiving).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video", size: "b" }] });
-    expect((await watchSmall(linuses, [ada.user.id, grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
-    expect(sfu.asked.at(-2)!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video", simulcast: sizeOf("b") }] });
+    expect((await remembered(room))[1]!.cameras!.receiving).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video", size: "b" }] });
   });
 
   it("leaves a camera in the size it was when the SFU won't change it, without a word to the tab, and asks again with the tab's next round", async () => {
     const { ada, sfu } = await hangsOn();
     const room = await freshRoom("sizes-refused");
-    const [grace, linus] = [await signIn("Grace"), await signIn("Linus")];
+    const linus = await signIn("Linus");
     const adas = await welcomed(room, ada);
-    const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
-    const fromGrace = await showing(sfu, graces, inSizes());
-    await watch(linuses, [ada.user.id, grace.user.id], true);
+    await watch(linuses, [ada.user.id], true);
     const pictures = newest(sfu);
-    const sizes = async () => (await remembered(room))[2]!.cameras!.receiving!.heard.map(({ size }) => size);
+    const sizes = async () => (await remembered(room))[1]!.cameras!.receiving!.heard.map(({ size }) => size);
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     // The request refused, and then left unanswered: the tab is listening as it was, on the connection it had.
     sfu.refuse(/\/tracks\/update$/, 500, "internal_error");
-    expect(await watchSmall(linuses, [ada.user.id, grace.user.id])).toBeNull();
-    expect(await sizes()).toEqual(["a", "a"]);
+    expect(await watchSmall(linuses, [ada.user.id])).toBeNull();
+    expect(await sizes()).toEqual(["a"]);
     sfu.answerInstead(/\/tracks\/update$/, () => Response.json({ requiresImmediateRenegotiation: false }));
-    expect(await watchSmall(linuses, [ada.user.id, grace.user.id])).toBeNull();
-    expect(await sizes()).toEqual(["a", "a"]);
-    // One camera of the two refused: the other is small from then on.
+    expect(await watchSmall(linuses, [ada.user.id])).toBeNull();
+    expect(await sizes()).toEqual(["a"]);
     sfu.answerInstead(/\/tracks\/update$/, () =>
       Response.json({
         requiresImmediateRenegotiation: false,
         tracks: [
           { mid: "0", sessionId: fromAda, trackName: "video", errorCode: "update_track_error", errorDescription: "The track is not configured for the requested simulcast update" },
-          { mid: "1", sessionId: fromGrace, trackName: "video" },
         ],
       }),
     );
-    expect(await watchSmall(linuses, [ada.user.id, grace.user.id])).toBeNull();
-    expect(await sizes()).toEqual(["a", "b"]);
+    expect(await watchSmall(linuses, [ada.user.id])).toBeNull();
+    expect(await sizes()).toEqual(["a"]);
     expect(linuses.pending("error")).toEqual([]);
     expect(sfu.sessions.get(pictures)!.closed).toEqual([]);
     expect(warned.mock.calls.map(([said, what]) => `${said as string} ${what as string}`)).toEqual([
@@ -1675,119 +1666,90 @@ describe("A camera's sizes in a hang", () => {
       "The Realtime SFU didn't change the size of a hang's camera: update_track_error",
     ]);
 
-    // Asked again, only the one that isn't small yet is asked for.
+    // Asked again, it succeeds and updates to small.
+    sfu.answerInstead(/\/tracks\/update$/, () => Response.json({ requiresImmediateRenegotiation: false, tracks: [{ mid: "0", sessionId: fromAda, trackName: "video" }] }));
     const asked = sfu.asked.length;
-    expect(await watchSmall(linuses, [ada.user.id, grace.user.id])).toBeNull();
+    expect(await watchSmall(linuses, [ada.user.id])).toBeNull();
     expect(sfu.asked.slice(asked).map(({ body }) => body)).toEqual([{ tracks: [{ location: "remote", sessionId: fromAda, trackName: "video", mid: "0", simulcast: sizeOf("b") }] }]);
-    expect(await sizes()).toEqual(["b", "b"]);
+    expect(await sizes()).toEqual(["b"]);
   });
 
   it("closes a camera the SFU won't make larger and asks for it anew, without a size, as it asks for cameras on that connection from then on: a tab that shows cameras large isn't left a small picture of one", async () => {
     const { ada, sfu } = await hangsOn();
     const room = await freshRoom("sizes-left-small");
-    const [grace, linus] = [await signIn("Grace"), await signIn("Linus")];
+    const linus = await signIn("Linus");
     const adas = await welcomed(room, ada);
-    const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
-    const fromGrace = await showing(sfu, graces, inSizes());
-    // Linus's tab shows cameras small from the first, and is sent both small.
-    await watchSmall(linuses, [ada.user.id, grace.user.id], true);
+    await watchSmall(linuses, [ada.user.id], true);
     const pictures = newest(sfu);
-    const watched = async () => (await remembered(room))[2]!.cameras!.receiving;
+    const watched = async () => (await remembered(room))[1]!.cameras!.receiving;
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    // Shown large, Grace's is made larger and Ada's isn't, which the tab is offered again on the connection it has.
     sfu.answerInstead(/\/tracks\/update$/, () =>
       Response.json({
         requiresImmediateRenegotiation: false,
-        tracks: [
-          { mid: "0", sessionId: fromAda, trackName: "video", errorCode: "update_track_error", errorDescription: "Track can't be updated" },
-          { mid: "1", sessionId: fromGrace, trackName: "video" },
-        ],
+        tracks: [{ mid: "0", sessionId: fromAda, trackName: "video", errorCode: "update_track_error", errorDescription: "Track can't be updated" }],
       }),
     );
     let asked = sfu.asked.length;
-    expect((await watch(linuses, [ada.user.id, grace.user.id]))!.tracks).toEqual([{ mid: "2", kind: "video", userId: ada.user.id }]);
+    expect((await watch(linuses, [ada.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: ada.user.id }]);
     expect(sfu.asked.slice(asked).map(({ method, path, body }) => ({ method, path, body }))).toEqual([
       {
         method: "PUT",
         path: `/sessions/${pictures}/tracks/update`,
-        body: {
-          tracks: [
-            { location: "remote", sessionId: fromAda, trackName: "video", mid: "0", simulcast: sizeOf("a") },
-            { location: "remote", sessionId: fromGrace, trackName: "video", mid: "1", simulcast: sizeOf("a") },
-          ],
-        },
+        body: { tracks: [{ location: "remote", sessionId: fromAda, trackName: "video", mid: "0", simulcast: sizeOf("a") }] },
       },
       { method: "PUT", path: `/sessions/${pictures}/tracks/close`, body: { tracks: [{ mid: "0" }], force: true } },
       { method: "POST", path: `/sessions/${pictures}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromAda, trackName: "video" }] } },
       { method: "PUT", path: `/sessions/${pictures}/renegotiate`, body: expect.anything() as unknown },
     ]);
     expect(sfu.sessions.get(pictures)!.closed).toEqual(["0"]);
-    const left = { sessionId: pictures, heard: [{ mid: "1", from: fromGrace, kind: "video", size: "a" }, { mid: "2", from: fromAda, kind: "video" }], unsized: true };
+    const left = { sessionId: pictures, heard: [{ mid: "1", from: fromAda, kind: "video" }], unsized: true };
     expect(await watched()).toEqual(left);
     expect(warned).toHaveBeenCalledExactlyOnceWith("The Realtime SFU didn't change the size of a hang's camera:", "update_track_error");
 
-    // Shown small again, Grace's stays as large as it is, with nothing asked of the SFU.
+    // Shown small again, nothing is asked of the SFU.
     asked = sfu.asked.length;
-    expect(await watchSmall(linuses, [ada.user.id, grace.user.id])).toBeNull();
+    expect(await watchSmall(linuses, [ada.user.id])).toBeNull();
     expect(sfu.asked).toHaveLength(asked);
     expect(await watched()).toEqual(left);
   });
 
-  it("closes every small camera of a tab that shows them large, and asks for them anew, when the SFU refuses the change outright", async () => {
+  it("closes a small camera of a tab that shows it large, and asks for it anew, when the SFU refuses the change outright", async () => {
     const { ada, sfu } = await hangsOn();
     const room = await freshRoom("sizes-all-left-small");
-    const [grace, linus] = [await signIn("Grace"), await signIn("Linus")];
+    const linus = await signIn("Linus");
     const adas = await welcomed(room, ada);
-    const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
-    const fromGrace = await showing(sfu, graces, inSizes());
-    await watchSmall(linuses, [ada.user.id, grace.user.id], true);
+    await watchSmall(linuses, [ada.user.id], true);
     const pictures = newest(sfu);
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
     sfu.refuse(/\/tracks\/update$/, 500, "internal_error");
     const asked = sfu.asked.length;
-    expect((await watch(linuses, [ada.user.id, grace.user.id]))!.tracks).toEqual([
-      { mid: "2", kind: "video", userId: ada.user.id },
-      { mid: "3", kind: "video", userId: grace.user.id },
-    ]);
+    expect((await watch(linuses, [ada.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: ada.user.id }]);
     expect(sfu.asked.slice(asked + 1).map(({ path, body }) => ({ path, body }))).toEqual([
-      { path: `/sessions/${pictures}/tracks/close`, body: { tracks: [{ mid: "0" }, { mid: "1" }], force: true } },
-      {
-        path: `/sessions/${pictures}/tracks/new`,
-        body: {
-          tracks: [
-            { location: "remote", sessionId: fromAda, trackName: "video" },
-            { location: "remote", sessionId: fromGrace, trackName: "video" },
-          ],
-        },
-      },
+      { path: `/sessions/${pictures}/tracks/close`, body: { tracks: [{ mid: "0" }], force: true } },
+      { path: `/sessions/${pictures}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromAda, trackName: "video" }] } },
       { path: `/sessions/${pictures}/renegotiate`, body: expect.anything() as unknown },
     ]);
-    expect((await remembered(room))[2]!.cameras!.receiving).toEqual({
+    expect((await remembered(room))[1]!.cameras!.receiving).toEqual({
       sessionId: pictures,
-      heard: [
-        { mid: "2", from: fromAda, kind: "video" },
-        { mid: "3", from: fromGrace, kind: "video" },
-      ],
+      heard: [{ mid: "1", from: fromAda, kind: "video" }],
       unsized: true,
     });
   });
 
-  it("offers a tab the change of sizes the SFU made, though it wouldn't make another camera larger, and that camera anew once the tab has answered", async () => {
+  it("offers a tab the change of sizes the SFU made, and asks for a camera it wouldn't make larger anew once the tab has answered", async () => {
     const { ada, sfu } = await hangsOn();
     const room = await freshRoom("sizes-offered-and-left-small");
-    const [grace, linus] = [await signIn("Grace"), await signIn("Linus")];
+    const linus = await signIn("Linus");
     const adas = await welcomed(room, ada);
-    const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
-    const fromGrace = await showing(sfu, graces, inSizes());
-    await watchSmall(linuses, [ada.user.id, grace.user.id], true);
+    await watchSmall(linuses, [ada.user.id], true);
     const pictures = newest(sfu);
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -1796,33 +1758,27 @@ describe("A camera's sizes in a hang", () => {
       return Response.json({
         requiresImmediateRenegotiation: true,
         sessionDescription: { type: "offer", sdp: "an offer of other sizes" },
-        tracks: [
-          { mid: "0", sessionId: fromAda, trackName: "video", errorCode: "update_track_error", errorDescription: "Track can't be updated" },
-          { mid: "1", sessionId: fromGrace, trackName: "video" },
-        ],
+        tracks: [{ mid: "0", sessionId: fromAda, trackName: "video", errorCode: "update_track_error", errorDescription: "Track can't be updated" }],
       });
     });
-    linuses.send({ type: "huddle.listen", kind: "video", watch: [ada.user.id, grace.user.id] });
+    linuses.send({ type: "huddle.listen", kind: "video", watch: [ada.user.id] });
     expect(await linuses.next("huddle.offer")).toEqual({ type: "huddle.offer", kind: "video", sdp: "an offer of other sizes", tracks: [] });
     expect(sfu.sessions.get(pictures)!.closed).toEqual(["0"]);
-    expect((await remembered(room))[2]!.cameras!.receiving).toEqual({ sessionId: pictures, heard: [{ mid: "1", from: fromGrace, kind: "video", size: "a" }], unsized: true, offered: [] });
+    expect((await remembered(room))[1]!.cameras!.receiving).toEqual({ sessionId: pictures, heard: [], unsized: true, offered: [] });
 
     linuses.send({ type: "huddle.answer", kind: "video", sdp: "Linus's answer" });
     await linuses.next("huddle.listening");
     const asked = sfu.asked.length;
-    expect((await watch(linuses, [ada.user.id, grace.user.id]))!.tracks).toEqual([{ mid: "2", kind: "video", userId: ada.user.id }]);
+    expect((await watch(linuses, [ada.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: ada.user.id }]);
     expect(sfu.asked[asked]!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromAda, trackName: "video" }] });
-    expect((await remembered(room))[2]!.cameras!.receiving).toEqual({
+    expect((await remembered(room))[1]!.cameras!.receiving).toEqual({
       sessionId: pictures,
-      heard: [
-        { mid: "1", from: fromGrace, kind: "video", size: "a" },
-        { mid: "2", from: fromAda, kind: "video" },
-      ],
+      heard: [{ mid: "1", from: fromAda, kind: "video" }],
       unsized: true,
     });
   });
 
-  it("closes the small cameras of a tab that comes to show them large on a connection that asks for no sizes, and asks for them anew, without asking the SFU to change them", async () => {
+  it("closes a small camera of a tab that comes to show it large on a connection that asks for no sizes, and asks for it anew, without asking the SFU to change it", async () => {
     const { ada, sfu } = await hangsOn();
     const room = await freshRoom("sizes-unsized-small");
     const [grace, linus] = [await signIn("Grace"), await signIn("Linus")];
@@ -1830,40 +1786,33 @@ describe("A camera's sizes in a hang", () => {
     const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
-    const fromGrace = await showing(sfu, graces, inSizes());
-    // Linus's tab is sent Ada's small, and then the SFU won't send it Grace's in a size.
+    // Linus's tab is sent Ada's small, then Grace replaces Ada and the SFU won't send hers in a size.
     await watchSmall(linuses, [ada.user.id], true);
     const pictures = newest(sfu);
     vi.spyOn(console, "warn").mockImplementation(() => {});
+    adas.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(adas);
+    const fromGrace = await showing(sfu, graces, inSizes());
     sfu.refuseSizesOf(fromGrace);
-    // While it shows them small, Ada's stays, and Grace's comes as the SFU would send it.
     let asked = sfu.asked.length;
-    expect((await watchSmall(linuses, [ada.user.id, grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
-    expect(sfu.asked.slice(asked).map(({ path }) => path)).toEqual([`/sessions/${pictures}/tracks/new`, `/sessions/${pictures}/tracks/new`, `/sessions/${pictures}/renegotiate`]);
+    expect((await watchSmall(linuses, [grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
+    expect(sfu.asked.slice(asked).map(({ path }) => path)).toEqual([`/sessions/${pictures}/tracks/close`, `/sessions/${pictures}/tracks/new`, `/sessions/${pictures}/tracks/new`, `/sessions/${pictures}/renegotiate`]);
     expect((await remembered(room))[2]!.cameras!.receiving).toEqual({
       sessionId: pictures,
-      heard: [
-        { mid: "0", from: fromAda, kind: "video", size: "b" },
-        { mid: "1", from: fromGrace, kind: "video" },
-      ],
+      heard: [{ mid: "1", from: fromGrace, kind: "video" }],
       unsized: true,
     });
-    // Shown large, Ada's is closed and asked for again, as the SFU would send it.
+    // Back on Ada's camera while unsized, it is requested without a size.
+    graces.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(graces);
+    const fromAdaAgain = await showing(sfu, adas, inSizes());
     asked = sfu.asked.length;
-    expect((await watch(linuses, [ada.user.id, grace.user.id]))!.tracks).toEqual([{ mid: "2", kind: "video", userId: ada.user.id }]);
+    expect((await watch(linuses, [ada.user.id]))!.tracks).toEqual([{ mid: "2", kind: "video", userId: ada.user.id }]);
     expect(sfu.asked.slice(asked).map(({ path, body }) => ({ path, body }))).toEqual([
-      { path: `/sessions/${pictures}/tracks/close`, body: { tracks: [{ mid: "0" }], force: true } },
-      { path: `/sessions/${pictures}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromAda, trackName: "video" }] } },
+      { path: `/sessions/${pictures}/tracks/close`, body: { tracks: [{ mid: "1" }], force: true } },
+      { path: `/sessions/${pictures}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromAdaAgain, trackName: "video" }] } },
       { path: `/sessions/${pictures}/renegotiate`, body: expect.anything() as unknown },
     ]);
-    expect((await remembered(room))[2]!.cameras!.receiving).toEqual({
-      sessionId: pictures,
-      heard: [
-        { mid: "1", from: fromGrace, kind: "video" },
-        { mid: "2", from: fromAda, kind: "video" },
-      ],
-      unsized: true,
-    });
   });
 
   it("asks for cameras without a size once the SFU won't send one in the size asked for, until the tab's next connection", async () => {
@@ -1874,16 +1823,19 @@ describe("A camera's sizes in a hang", () => {
     const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
-    const fromGrace = await showing(sfu, graces, inSizes());
     await watch(linuses, [ada.user.id], true);
     const pictures = newest(sfu);
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    // Her camera is asked for again in the same round, as the SFU would send it.
+    // Ada turns off, Grace turns on, and the SFU refuses Grace's size: asked again in the same round without a size.
+    adas.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(adas);
+    const fromGrace = await showing(sfu, graces, inSizes());
     sfu.refuseSizesOf(fromGrace);
     let asked = sfu.asked.length;
-    expect((await watch(linuses, [ada.user.id, grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
+    expect((await watch(linuses, [grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
     expect(sfu.asked.slice(asked).map(({ path, body }) => ({ path, body }))).toEqual([
+      { path: `/sessions/${pictures}/tracks/close`, body: { tracks: [{ mid: "0" }], force: true } },
       { path: `/sessions/${pictures}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video", simulcast: sizeOf("a") }] } },
       { path: `/sessions/${pictures}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video" }] } },
       { path: `/sessions/${pictures}/renegotiate`, body: expect.anything() as unknown },
@@ -1891,27 +1843,19 @@ describe("A camera's sizes in a hang", () => {
     expect(warned).toHaveBeenCalledExactlyOnceWith("The Realtime SFU didn't send a hang's camera in the size asked for:", "invalid_params");
     expect((await remembered(room))[2]!.cameras!.receiving).toEqual({
       sessionId: pictures,
-      heard: [
-        { mid: "0", from: fromAda, kind: "video", size: "a" },
-        { mid: "1", from: fromGrace, kind: "video" },
-      ],
+      heard: [{ mid: "1", from: fromGrace, kind: "video" }],
       unsized: true,
     });
-    // Ada's stays in the size it's in, however the tab shows them from then on: the SFU is asked nothing.
+    // Asking small on the same connection asks the SFU nothing.
     asked = sfu.asked.length;
-    expect(await watchSmall(linuses, [ada.user.id, grace.user.id])).toBeNull();
+    expect(await watchSmall(linuses, [grace.user.id])).toBeNull();
     expect(sfu.asked).toHaveLength(asked);
-    // Which the connection keeps to as it stops watching a camera that went off.
-    graces.send({ type: "huddle.unpublish", kind: "video" });
-    await reached(graces);
-    expect(await watchSmall(linuses, [ada.user.id, grace.user.id])).toBeNull();
-    expect((await remembered(room))[2]!.cameras!.receiving).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video", size: "a" }], unsized: true });
 
     // The tab's next connection asks by size again, and a camera the SFU no longer finds is no size refused.
-    sfu.sessions.get(fromAda)!.published.clear();
+    sfu.sessions.get(fromGrace)!.published.clear();
     asked = sfu.asked.length;
-    expect(await watchSmall(linuses, [ada.user.id], true)).toBeNull();
-    expect(sfu.asked.at(-1)!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromAda, trackName: "video", simulcast: sizeOf("b") }] });
+    expect(await watchSmall(linuses, [grace.user.id], true)).toBeNull();
+    expect(sfu.asked.at(-1)!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video", simulcast: sizeOf("b") }] });
     expect((await remembered(room))[2]!.cameras!.receiving).toEqual({ sessionId: newest(sfu), heard: [] });
     expect(warned).toHaveBeenCalledOnce();
   });
@@ -1924,11 +1868,9 @@ describe("A camera's sizes in a hang", () => {
     const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
-    const fromGrace = await showing(sfu, graces, inSizes());
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     sfu.refuseSizesOf(fromAda);
 
-    // A tab makes its connection of an offer, and Linus's is offered her camera in the round that asked for it.
     let asked = sfu.asked.length;
     expect((await watch(linuses, [ada.user.id], true))!.tracks).toEqual([{ mid: "0", kind: "video", userId: ada.user.id }]);
     const pictures = newest(sfu);
@@ -1941,40 +1883,31 @@ describe("A camera's sizes in a hang", () => {
     expect(warned).toHaveBeenCalledExactlyOnceWith("The Realtime SFU didn't send a hang's camera in the size asked for:", "invalid_params");
     expect((await remembered(room))[2]!.cameras!.receiving).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video" }], unsized: true });
 
-    // The connection asks for no sizes from then on.
+    // The connection asks for no sizes from then on, even when the next presenter comes on.
+    adas.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(adas);
+    const fromGrace = await showing(sfu, graces, inSizes());
     asked = sfu.asked.length;
-    expect((await watchSmall(linuses, [ada.user.id, grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
-    expect(sfu.asked[asked]!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video" }] });
+    expect((await watchSmall(linuses, [grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
+    expect(sfu.asked[asked + 1]!.body).toEqual({ tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video" }] });
   });
 
-  it("leaves a camera the SFU won't send in the size asked for to the tab's next round when it offers the tab another with it, which the tab answers first", async () => {
+  it("asks for a camera without a size on the next round when the SFU drops it from a sized offer", async () => {
     const { ada, sfu } = await hangsOn();
     const room = await freshRoom("unsized-next-round");
-    const [grace, linus] = [await signIn("Grace"), await signIn("Linus")];
+    const linus = await signIn("Linus");
     const adas = await welcomed(room, ada);
-    const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
-    const fromGrace = await showing(sfu, graces, inSizes());
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
-    sfu.refuseSizesOf(fromGrace);
+    sfu.refuseSizesOf(fromAda);
 
-    // The session takes nothing more until the tab has answered the offer of Ada's, which comes in the size asked for.
     let asked = sfu.asked.length;
-    expect((await watchSmall(linuses, [ada.user.id, grace.user.id], true))!.tracks).toEqual([{ mid: "0", kind: "video", userId: ada.user.id }]);
+    expect((await watchSmall(linuses, [ada.user.id], true))!.tracks).toEqual([{ mid: "0", kind: "video", userId: ada.user.id }]);
     const pictures = newest(sfu);
-    expect(sfu.asked.slice(asked).map(({ path }) => path)).toEqual(["/sessions/new", `/sessions/${pictures}/tracks/new`, `/sessions/${pictures}/renegotiate`]);
+    expect(sfu.asked.slice(asked).map(({ path }) => path)).toEqual(["/sessions/new", `/sessions/${pictures}/tracks/new`, `/sessions/${pictures}/tracks/new`, `/sessions/${pictures}/renegotiate`]);
     expect(warned).toHaveBeenCalledExactlyOnceWith("The Realtime SFU didn't send a hang's camera in the size asked for:", "invalid_params");
-    expect((await remembered(room))[2]!.cameras!.receiving).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video", size: "b" }], unsized: true });
-
-    // The tab has a connection by then, so its next round asks on it, where Grace's is asked for without a size.
-    asked = sfu.asked.length;
-    expect((await watchSmall(linuses, [ada.user.id, grace.user.id]))!.tracks).toEqual([{ mid: "1", kind: "video", userId: grace.user.id }]);
-    expect(sfu.asked.slice(asked).map(({ path, body }) => ({ path, body }))).toEqual([
-      { path: `/sessions/${pictures}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video" }] } },
-      { path: `/sessions/${pictures}/renegotiate`, body: expect.anything() as unknown },
-    ]);
-    expect(warned).toHaveBeenCalledOnce();
+    expect((await remembered(room))[1]!.cameras!.receiving).toEqual({ sessionId: pictures, heard: [{ mid: "0", from: fromAda, kind: "video" }], unsized: true });
   });
 
   it("asks for cameras again without sizes when the SFU refuses the whole request that asked for them in sizes, and lets go of the connection as ever when it refuses that too, or didn't answer", async () => {
@@ -1985,8 +1918,6 @@ describe("A camera's sizes in a hang", () => {
     const graces = await welcomed(room, grace);
     const linuses = await welcomed(room, linus);
     const fromAda = await showing(sfu, adas, inSizes());
-    // Grace's camera is sent in one size.
-    const fromGrace = await showing(sfu, graces);
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     const sized = { tracks: [{ location: "remote", sessionId: fromAda, trackName: "video", simulcast: sizeOf("a") }] };
     const unsized = { tracks: [{ location: "remote", sessionId: fromAda, trackName: "video" }] };
@@ -2027,6 +1958,9 @@ describe("A camera's sizes in a hang", () => {
     sfu.answerInstead(pulling, () => new Response("<html>"));
     expect(await refusedWatching([ada])).toEqual([sized]);
     // And a request that asked for no sizes has none to leave out.
+    adas.send({ type: "huddle.unpublish", kind: "video" });
+    await reached(adas);
+    const fromGrace = await showing(sfu, graces);
     sfu.refuse(pulling, 406, "invalid_params");
     expect(await refusedWatching([grace])).toEqual([{ tracks: [{ location: "remote", sessionId: fromGrace, trackName: "video" }] }]);
   });
@@ -2093,7 +2027,6 @@ describe("Screens shared in a hang", () => {
     for (const socket of [adas, graces]) await publishMicrophone(socket);
     await showing(sfu, adas);
     const fromAda = await sharing(sfu, adas);
-    await sharing(sfu, graces);
     await listen(linuses, true);
     const voices = newest(sfu);
     await watch(linuses, [ada.user.id], true);
@@ -2109,7 +2042,6 @@ describe("Screens shared in a hang", () => {
     expect([voices, pictures]).not.toContain(screens);
     // Her screen, and not her camera, which is another session's.
     expect(sfu.asked.at(-2)).toMatchObject({ path: `/sessions/${screens}/tracks/new`, body: { tracks: [{ location: "remote", sessionId: fromAda, trackName: "screen" }] } });
-    expect((await watch(linuses, [ada.user.id, grace.user.id], false, "screen"))!.tracks).toEqual([{ mid: "1", kind: "screen", userId: grace.user.id }]);
 
     const before = await remembered(room);
     await evictDurableObject(roomStub(room));
@@ -2117,29 +2049,31 @@ describe("Screens shared in a hang", () => {
     expect(before[2]).toMatchObject({
       receiving: { sessionId: voices, heard: [{ kind: "audio" }, { kind: "audio" }] },
       cameras: { receiving: { sessionId: pictures, heard: [{ kind: "video" }] } },
-      screens: { receiving: { sessionId: screens, heard: [{ mid: "0", from: fromAda, kind: "screen" }, { mid: "1", kind: "screen" }] } },
+      screens: { receiving: { sessionId: screens, heard: [{ mid: "0", from: fromAda, kind: "screen" }] } },
     });
 
-    // Asking for Grace's alone has the SFU close Ada's, and nothing he hears or watches of their cameras.
-    expect(await watch(linuses, [grace.user.id], false, "screen")).toBeNull();
+    // Once Ada stops and Grace shares, asking for Grace's has the SFU close Ada's, and nothing he hears or watches of their cameras.
+    adas.send({ type: "huddle.unpublish", kind: "screen" });
+    await reached(adas);
+    await sharing(sfu, graces);
+    expect((await watch(linuses, [grace.user.id], false, "screen"))!.tracks).toEqual([{ mid: "1", kind: "screen", userId: grace.user.id }]);
     expect(closedOn(sfu, screens)).toEqual(["0"]);
     expect([closedOn(sfu, voices), closedOn(sfu, pictures)]).toEqual([[], []]);
   });
 
-  it("shows two screens, and refuses the next until one of them stops", async () => {
+  it("shows one screen, and refuses the next until it stops", async () => {
     const { sfu } = await hangsOn();
     const room = await freshRoom("screens-full");
-    const [first, second, third, fourth] = (await crowd(room, 4)) as [HangSocket, HangSocket, HangSocket, HangSocket];
+    const [first, second, third] = (await crowd(room, 3)) as [HangSocket, HangSocket, HangSocket];
     await publishScreen(first);
-    await publishScreen(second);
 
     // One more is refused before the SFU is asked anything, which its tab hears as its screen not being shared.
     const asked = sfu.asked.length;
-    third.send(screen("one screen too many"));
-    expect(await third.next("error")).toEqual({ type: "error", message: SCREENS_FULL, failed: "huddle.publish", kind: "screen", refused: true });
+    second.send(screen("one screen too many"));
+    expect(await second.next("error")).toEqual({ type: "error", message: SCREENS_FULL, failed: "huddle.publish", kind: "screen", refused: true });
     expect(sfu.asked).toHaveLength(asked);
     // Their camera is another matter, and so is a screen shared anew from a tab that shares one.
-    await publishCamera(third);
+    await publishCamera(second);
     await publishScreen(first, "the first screen again");
 
     // Once one stops there's room for one, and only one, even when two ask while the SFU answers the first.
@@ -2147,25 +2081,23 @@ describe("Screens shared in a hang", () => {
     await reached(first);
     const started = sfu.askedTo(/sessions\/new$/).length;
     const release = sfu.hold(/sessions\/new$/);
-    third.send(screen("the screen after"));
+    second.send(screen("the screen after"));
     await vi.waitFor(() => expect(sfu.askedTo(/sessions\/new$/)).toHaveLength(started + 1));
-    await publishScreen(fourth);
+    await publishScreen(third);
     release();
-    expect(await third.next("error")).toMatchObject({ message: SCREENS_FULL, kind: "screen", refused: true });
+    expect(await second.next("error")).toMatchObject({ message: SCREENS_FULL, kind: "screen", refused: true });
     // What the SFU made for it meanwhile is closed.
     await vi.waitFor(() => expect(closedOn(sfu, newest(sfu))).toEqual(["0"]));
-    expect((await remembered(room)).map(({ screens }) => screens?.publishing !== undefined)).toEqual([false, true, false, true]);
+    expect((await remembered(room)).map(({ screens }) => screens?.publishing !== undefined)).toEqual([false, false, true]);
   });
 
-  it("stops the screens people share once its check hears that an administrator has screen sharing off, ahead of the cameras a check takes down with them", async () => {
+  it("stops the screen people share once its check hears that an administrator has screen sharing off, ahead of the camera a check takes down with it", async () => {
     const { ada, sfu } = await hangsOn();
     const room = await freshRoom("screens-off");
-    const sockets = await crowd(room, 10);
-    const cameras: string[] = [];
-    for (const socket of sockets) cameras.push(await showing(sfu, socket));
-    // The last two to have joined share their screens.
-    const sharers = sockets.slice(8);
-    const shared = [await sharing(sfu, sharers[0]!), await sharing(sfu, sharers[1]!)];
+    const sockets = await crowd(room, 2);
+    const cameraId = await showing(sfu, sockets[0]!);
+    const sharer = sockets[1]!;
+    const shared = await sharing(sfu, sharer);
     const watcher = sockets[0]!;
     await reached(watcher);
     const heard = watcher.log.length;
@@ -2174,39 +2106,36 @@ describe("Screens shared in a hang", () => {
       return [everyone.filter(({ screens }) => screens?.publishing).length, everyone.filter(({ cameras }) => cameras?.publishing).length];
     };
 
-    // Each tab hears why its screen stopped, the others that they can't watch it, and the SFU closes it. The cameras stay on.
+    // The tab hears why its screen stopped, the others that they can't watch it, and the SFU closes it. The camera stays on.
     await switchScreens(ada, false);
     await ring(room);
-    for (const socket of sharers) expect(await socket.next("error")).toEqual(SCREEN_OFF);
-    await vi.waitFor(() => expect(shared.map((id) => closedOn(sfu, id))).toEqual([["0"], ["0"]]));
+    expect(await sharer.next("error")).toEqual(SCREEN_OFF);
+    await vi.waitFor(() => expect(closedOn(sfu, shared)).toEqual(["0"]));
     await reached(watcher);
     const changed = watcher.log.slice(heard).filter(({ type }) => type === "huddle.changed");
-    expect(changed).toEqual([8, 9].map((n) => ({ type: "huddle.changed", person: { user: { id: `person-${n}`, name: `Person ${n}` }, muted: false, audio: false, video: true, screen: false } })));
-    expect(await stillOn()).toEqual([0, 10]);
-    expect(cameras.map((id) => closedOn(sfu, id))).toEqual(cameras.map(() => []));
+    expect(changed).toEqual([{ type: "huddle.changed", person: { user: { id: "person-1", name: "Person 1" }, muted: false, audio: false, video: false, screen: false } }]);
+    expect(await stillOn()).toEqual([0, 1]);
+    expect(closedOn(sfu, cameraId)).toEqual([]);
 
     // One that asks is refused before the SFU is asked anything.
     const asked = sfu.asked.length;
-    sharers[0]!.send(screen("a screen while they're off"));
-    expect(await sharers[0]!.next("error")).toEqual(SCREEN_OFF);
+    sharer.send(screen("a screen while they're off"));
+    expect(await sharer.next("error")).toEqual(SCREEN_OFF);
     expect(sfu.asked).toHaveLength(asked);
 
-    // On again, screens are shared as before.
+    // On again, a screen is shared as before.
     await switchScreens(ada, true);
     await ring(room);
-    const again = [await sharing(sfu, sharers[0]!, "a screen once they're on"), await sharing(sfu, sharers[1]!, "another")];
-    expect(await stillOn()).toEqual([2, 10]);
+    const again = await sharing(sfu, sharer, "a screen once they're on");
+    expect(await stillOn()).toEqual([1, 1]);
 
-    // With cameras off as well, a check takes down eight in all, the screens first, and the next the cameras left.
+    // With cameras off as well, the screen goes down first, then the camera.
     await switchScreens(ada, false);
     await switchCameras(ada, false);
     await ring(room);
-    for (const socket of sharers) expect(await socket.next("error")).toEqual(SCREEN_OFF);
-    for (const socket of sockets.slice(0, 6)) expect(await socket.next("error")).toEqual(CAMERA_OFF);
-    await vi.waitFor(() => expect(again.map((id) => closedOn(sfu, id))).toEqual([["0"], ["0"]]));
-    expect(await stillOn()).toEqual([0, 4]);
-    await ring(room);
-    for (const socket of sockets.slice(6)) expect(await socket.next("error")).toEqual(CAMERA_OFF);
+    expect(await sharer.next("error")).toEqual(SCREEN_OFF);
+    expect(await sockets[0]!.next("error")).toEqual(CAMERA_OFF);
+    await vi.waitFor(() => expect(closedOn(sfu, again)).toEqual(["0"]));
     expect(await stillOn()).toEqual([0, 0]);
   });
 
@@ -2235,14 +2164,14 @@ describe("Screens shared in a hang", () => {
     const adas = await welcomed(room, ada);
     const graces = await welcomed(room, grace);
     const adasOwn = [await publishing(sfu, adas), await showing(sfu, adas), await sharing(sfu, adas)];
-    const gracesOwn = [await publishing(sfu, graces), await showing(sfu, graces), await sharing(sfu, graces)];
+    const gracesOwn = [await publishing(sfu, graces)];
     await listen(graces, true);
     gracesOwn.push(newest(sfu));
     await watch(graces, [ada.user.id], true);
     gracesOwn.push(newest(sfu));
     await watch(graces, [ada.user.id], true, "screen");
     gracesOwn.push(newest(sfu));
-    expect(new Set(gracesOwn).size).toBe(6);
+    expect(new Set(gracesOwn).size).toBe(4);
 
     graces.leave();
     await vi.waitFor(() => expect(gracesOwn.map((id) => closedOn(sfu, id))).toEqual(gracesOwn.map(() => ["0"])));
@@ -2535,27 +2464,25 @@ describe("The room's check of its hang", () => {
     const room = await freshRoom("unheard-crowd");
     const sockets = await crowd(room, 8);
     const everyone = sockets.map((_, n) => `person-${n}`);
-    // Everyone sends and receives all a tab can: a microphone and a camera, the others' voices and cameras, and the screens the first two share.
-    for (const socket of sockets) {
-      await publishMicrophone(socket);
-      await publishCamera(socket);
-    }
-    for (const socket of sockets.slice(0, 2)) await publishScreen(socket);
+    // Everyone sends their microphone and watches the one active camera and one shared screen.
+    for (const socket of sockets) await publishMicrophone(socket);
+    await publishCamera(sockets[0]!);
+    await publishScreen(sockets[0]!);
     for (const socket of sockets) {
       await listen(socket, true);
-      await watch(socket, everyone, true);
-      await watch(socket, everyone.slice(0, 2), true, "screen");
+      await watch(socket, everyone.slice(0, 1), true);
+      await watch(socket, everyone.slice(0, 1), true, "screen");
     }
     const openedAt = Math.max(...(await remembered(room)).map(({ openedAt }) => openedAt));
     const asked = sfu.asked.length;
 
-    // The first six to have joined: six connections each for the two who share, and five for the rest.
+    // The first six to have joined: person-0 has 4 connections (voice pub/sub + camera pub + screen pub), and persons 1-5 have 4 each (voice pub/sub + camera sub + screen sub).
     await checkAt(room, openedAt + HANG_SILENT_MS + 1);
     for (const socket of sockets.slice(0, 6)) expect(await socket.closed).toMatchObject({ code: CloseCode.Reconnect });
-    await vi.waitFor(() => expect(sfu.asked.length - asked).toBe(2 * 6 + 4 * 5));
+    await vi.waitFor(() => expect(sfu.asked.length - asked).toBe(6 * 4));
     await sleep(20);
     expect(sfu.asked.slice(asked).every(({ path }) => path.endsWith("/tracks/close"))).toBe(true);
-    expect(sfu.asked.length - asked).toBe(32);
+    expect(sfu.asked.length - asked).toBe(24);
     expect((await remembered(room)).map(({ user }) => user.id)).toEqual(["person-6", "person-7"]);
     // And the rest at the next.
     await checkAt(room, openedAt + HANG_SILENT_MS + 1);

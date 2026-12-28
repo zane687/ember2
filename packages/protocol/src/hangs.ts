@@ -142,11 +142,11 @@ export function parseHangRelaySetup(data: unknown): HangRelaySetup | { error: st
 /** The most people a hang takes. */
 export const MAX_HANG_PEOPLE = 50;
 
-/** The most cameras a hang shows at once, as Slack's does. */
-export const MAX_HANG_CAMERAS = 25;
+/** The most cameras a hang shows at once: one presenter at a time. */
+export const MAX_HANG_CAMERAS = 1;
 
-/** The most screens people share in a hang at once, as in Slack's. */
-export const MAX_HANG_SCREENS = 2;
+/** The most screens people share in a hang at once: one presenter at a time. */
+export const MAX_HANG_SCREENS = 1;
 
 /** The most people one `huddle.invite` invites: as many as a hang takes. */
 export const MAX_HANG_INVITED = MAX_HANG_PEOPLE;
@@ -477,13 +477,13 @@ export const HANG_FAILED = "The hang couldn't connect. Trying again.";
 export const CAMERAS_OFF = "Cameras are turned off for hangs here.";
 
 /** Why the room won't show someone's camera while the hang shows as many as one does. */
-export const CAMERAS_FULL = `${MAX_HANG_CAMERAS} cameras are on in this hang, which is as many as one shows. Yours can go on once someone turns theirs off.`;
+export const CAMERAS_FULL = "Someone's camera is already on in this hang. Yours can go on once they turn theirs off.";
 
 /** Why the room won't show someone's screen while an administrator has screen sharing off, which their tab tells them as theirs stops. */
 export const SCREENS_OFF = "Screen sharing is turned off for hangs here.";
 
 /** Why the room won't show someone's screen while as many people share theirs as a hang shows. */
-export const SCREENS_FULL = `${MAX_HANG_SCREENS} people are sharing their screens in this hang, which is as many as one shows. You can share yours once one of them stops.`;
+export const SCREENS_FULL = "Someone is already sharing their screen in this hang. You can share yours once they stop.";
 
 /** Why nobody someone invited into a hang was: the room couldn't have them told. */
 export const NOBODY_INVITED = "Ember couldn't invite anyone to the hang just now.";

@@ -2632,7 +2632,7 @@ describe("Set up hangs", () => {
     const { onAccountChanged, user } = showPage();
     await hangsCard();
     const cameras = camerasCard()!;
-    expect(cameras).toHaveTextContent("People can turn their camera on in a hang.");
+    expect(cameras).toHaveTextContent("One person at a time can turn their camera on in a hang.");
     const camerasSwitch = within(cameras).getByRole("switch", { name: "Cameras" });
     expect(camerasSwitch).toBeChecked();
 
@@ -2662,7 +2662,7 @@ describe("Set up hangs", () => {
     const screens = screensRow()!;
     expect(camerasCard()!.compareDocumentPosition(screens) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screens.parentElement).toBe(camerasCard()!.parentElement);
-    expect(screens).toHaveTextContent("People can share their screen in a hang, from a computer.");
+    expect(screens).toHaveTextContent("One person at a time can share their screen in a hang, from a computer.");
     const screensSwitch = within(screens).getByRole("switch", { name: "Screen sharing" });
     expect(screensSwitch).toBeChecked();
 

@@ -244,7 +244,7 @@ describe("a hang's socket", () => {
   });
 
   it("reads whose cameras a tab asks to see, which is nobody's unless it names them", () => {
-    expect(read({ type: "huddle.listen", kind: "video", fresh: true, watch: ["ada", "grace"] })).toEqual({ type: "huddle.listen", kind: "video", fresh: true, watch: ["ada", "grace"] });
+    expect(read({ type: "huddle.listen", kind: "video", fresh: true, watch: ["ada"] })).toEqual({ type: "huddle.listen", kind: "video", fresh: true, watch: ["ada"] });
     expect(read({ type: "huddle.listen", kind: "video" })).toEqual({ type: "huddle.listen", kind: "video", watch: [] });
     expect(read({ type: "huddle.listen", kind: "video", watch: [] })).toEqual({ type: "huddle.listen", kind: "video", watch: [] });
     // Voices aren't asked for by name: a tab hears everyone.
@@ -280,9 +280,9 @@ describe("a hang's socket", () => {
   });
 
   it("reads whose screens a tab asks to see, as many as a hang shows, which is nobody's unless it names them", () => {
-    expect(read({ type: "huddle.listen", kind: "screen", fresh: true, watch: ["ada", "grace"] })).toEqual({ type: "huddle.listen", kind: "screen", fresh: true, watch: ["ada", "grace"] });
+    expect(read({ type: "huddle.listen", kind: "screen", fresh: true, watch: ["ada"] })).toEqual({ type: "huddle.listen", kind: "screen", fresh: true, watch: ["ada"] });
     expect(read({ type: "huddle.listen", kind: "screen" })).toEqual({ type: "huddle.listen", kind: "screen", watch: [] });
-    for (const watch of ["ada", [7], ["ada", "ada"], ["ada", "grace", "linus"]]) {
+    for (const watch of ["ada", [7], ["ada", "ada"], ["ada", "grace"]]) {
       expect(read({ type: "huddle.listen", kind: "screen", watch }), JSON.stringify(watch)).toBeNull();
     }
   });
@@ -394,7 +394,7 @@ describe("a hang's socket", () => {
     expect(HangCloseCode).toEqual({ Full: 4005, Off: 4006, Moved: 4007 });
     expect(Object.values(CloseCode).filter((code) => (Object.values(HangCloseCode) as number[]).includes(code))).toEqual([]);
     expect(MAX_HANG_PEOPLE).toBe(50);
-    expect(MAX_HANG_CAMERAS).toBe(25);
-    expect(MAX_HANG_SCREENS).toBe(2);
+    expect(MAX_HANG_CAMERAS).toBe(1);
+    expect(MAX_HANG_SCREENS).toBe(1);
   });
 });

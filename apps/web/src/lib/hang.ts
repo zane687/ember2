@@ -1,6 +1,7 @@
 import { CloseCode, parseServerFrame, type RoomId, type UserId } from "@ember/protocol";
 import {
   CAMERA_SIZES,
+  CAMERAS_FULL,
   HANG_TRACK_KINDS,
   HangCloseCode,
   hangSocketQuery,
@@ -922,7 +923,9 @@ export function joinHang({ roomId, muted, microphone, camera, speakerId, invite 
 
   /** Turns the camera on: asks the browser for one, which asks the person the first time, and shows it. */
   function turnCameraOn() {
-    if (!over && !hang.camera && !openingCamera) void showOnceOpen(openCamera(rememberedDevice("camera"), videoQuality()));
+    if (over || hang.camera || openingCamera) return;
+    if (receivable("video").length >= MAX_HANG_CAMERAS) return tellOfHang(CAMERAS_FULL);
+    void showOnceOpen(openCamera(rememberedDevice("camera"), videoQuality()));
   }
 
   /**
@@ -932,7 +935,10 @@ export function joinHang({ roomId, muted, microphone, camera, speakerId, invite 
   function showThrough(deviceId: string) {
     if (over || openingCamera) return;
     rememberDevice("camera", deviceId);
-    if (!hang.camera) return void showOnceOpen(openCamera(deviceId, videoQuality()));
+    if (!hang.camera) {
+      if (receivable("video").length >= MAX_HANG_CAMERAS) return tellOfHang(CAMERAS_FULL);
+      return void showOnceOpen(openCamera(deviceId, videoQuality()));
+    }
     if (deviceId !== cameraOf(hang.camera)) void showInstead(() => openCamera(deviceId, videoQuality()));
   }
 

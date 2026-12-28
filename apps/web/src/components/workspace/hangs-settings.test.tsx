@@ -209,8 +209,8 @@ describe("Hangs' relay", () => {
 });
 
 describe.each([
-  { title: "Cameras", other: "Screen sharing", setting: "huddleCameras", explained: CAMERAS_EXPLAINED, says: "People can turn their camera on in a hang." },
-  { title: "Screen sharing", other: "Cameras", setting: "huddleScreens", explained: SCREENS_EXPLAINED, says: "People can share their screen in a hang, from a computer." },
+  { title: "Cameras", other: "Screen sharing", setting: "huddleCameras", explained: CAMERAS_EXPLAINED, says: "One person at a time can turn their camera on in a hang." },
+  { title: "Screen sharing", other: "Cameras", setting: "huddleScreens", explained: SCREENS_EXPLAINED, says: "One person at a time can share their screen in a hang, from a computer." },
 ] as const)("$title in hangs", ({ title, other, setting, explained, says }) => {
   /** The workspace as it is where people may do that in hangs, or may not. */
   function Workspace({ on, children }: { on: boolean; children: ReactNode }) {

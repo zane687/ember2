@@ -23,8 +23,8 @@ export interface EmailBranding {
  * meets WCAG AA (≥ 4.5:1) so white text stays legible on the monogram seal and primary buttons.
  */
 export const EMAIL_THEMES: Record<ThemeName, EmailTheme> = {
-  basic: { accent: "#171717", accentText: "#FFFFFF" },
-  ember: { accent: "#D43F1D", accentText: "#FFFFFF" },
+  basic: { accent: "#FFE14D", accentText: "#0A0A0A" },
+  ember: { accent: "#FFE14D", accentText: "#0A0A0A" },
   lagoon: { accent: "#017BBC", accentText: "#FFFFFF" },
   lilac: { accent: "#7656EE", accentText: "#FFFFFF" },
   moss: { accent: "#3B7A52", accentText: "#FFFFFF" },
@@ -37,7 +37,7 @@ export const EMAIL_THEMES: Record<ThemeName, EmailTheme> = {
 };
 
 const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-const SERIF = "Georgia,'Times New Roman',Times,serif";
+const SERIF = "'Archivo',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const MONO = "ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace";
 
 const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -172,38 +172,29 @@ function stationeryEmail(parts: StationeryParts): Email {
     <tr>
       <td align="center" class="cs-outer" style="padding:38px 16px 40px 16px;">
         <!--[if mso]><table role="presentation" width="560" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" class="cs-card" style="max-width:560px;width:100%;background-color:#FFFFFF;border:1px solid #E5E7EB;border-radius:10px;border-collapse:separate;border-spacing:0;box-shadow:0 2px 10px rgba(17, 24, 39, 0.04);">
-          <tr>
-            <td class="cs-head" style="padding:32px 36px 24px 36px;text-align:left;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td width="42" valign="middle" style="width:42px;padding-right:14px;">
-                    <table role="presentation" width="42" height="42" cellpadding="0" cellspacing="0" border="0" style="width:42px;height:42px;border-collapse:separate;border-spacing:0;">
-                      <tr>
-                        <td align="center" valign="middle" bgcolor="${accent}" class="cs-seal" style="width:42px;height:42px;background-color:${accent};border:1px solid transparent;border-radius:10px;font-family:${SERIF};font-size:20px;font-weight:700;line-height:40px;color:${accentText};text-align:center;box-sizing:border-box;">${escapeHtml(initial)}</td>
-                      </tr>
-                    </table>
-                  </td>
-                  <td valign="middle" style="vertical-align:middle;">
-                    <div class="cs-ink" style="font-family:${SANS};font-size:15px;font-weight:600;line-height:1.3;color:#18181B;word-break:break-word;overflow-wrap:break-word;">${escapeHtml(parts.workspace)}</div>
-                    <div class="cs-muted" style="font-family:${SANS};font-size:12px;line-height:1.4;color:#52525B;padding-top:2px;">${escapeHtml(parts.subtitle)}</div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td class="cs-div-wrap" style="padding:0 36px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td height="1" class="cs-divider" style="border-top:1px solid #E5E7EB;font-size:1px;line-height:1px;height:1px;mso-line-height-rule:exactly;">&nbsp;</td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td class="cs-body-pad" style="padding:28px 36px 34px 36px;text-align:left;">
-              <h1 class="cs-ink cs-h1" style="margin:0 0 12px 0;font-family:${SERIF};font-size:26px;line-height:1.25;font-weight:400;letter-spacing:-0.015em;color:#111827;word-break:break-word;overflow-wrap:break-word;">${parts.headingHtml}</h1>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" class="cs-card" style="max-width:560px;width:100%;background-color:#FFFFFF;border:3px solid #0A0A0A;border-radius:4px;border-collapse:separate;border-spacing:0;box-shadow:6px 6px 0 #0A0A0A;">
+       <tr>
+         <td bgcolor="#0A0A0A" class="cs-head" style="padding:22px 32px;text-align:left;background-color:#0A0A0A;">
+           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+             <tr>
+               <td width="42" valign="middle" style="width:42px;padding-right:14px;">
+                 <table role="presentation" width="42" height="42" cellpadding="0" cellspacing="0" border="0" style="width:42px;height:42px;border-collapse:separate;border-spacing:0;">
+                   <tr>
+                     <td align="center" valign="middle" bgcolor="${accent}" class="cs-seal" style="width:42px;height:42px;background-color:${accent};border:2px solid #FFFFFF;border-radius:4px;font-family:${SERIF};font-size:18px;font-weight:900;line-height:38px;color:${accentText};text-align:center;box-sizing:border-box;">${/chat[- ]?iq/i.test(parts.workspace) ? "IQ" : escapeHtml(initial)}</td>
+                   </tr>
+                 </table>
+               </td>
+               <td valign="middle" style="vertical-align:middle;">
+                 <div style="font-family:${SANS};font-size:17px;font-weight:800;line-height:1.2;color:#FFFFFF;letter-spacing:-0.01em;word-break:break-word;overflow-wrap:break-word;">${escapeHtml(parts.workspace)}</div>
+                 <div style="font-family:${SANS};font-size:12px;line-height:1.4;color:#FFE14D;font-weight:600;padding-top:2px;">${escapeHtml(parts.subtitle)}</div>
+               </td>
+             </tr>
+           </table>
+         </td>
+       </tr>
+       <tr>
+         <td class="cs-body-pad" style="padding:28px 32px 34px 32px;text-align:left;">
+           <h1 class="cs-ink cs-h1" style="margin:0 0 12px 0;font-family:${SERIF};font-size:24px;line-height:1.2;font-weight:800;letter-spacing:-0.02em;color:#0A0A0A;word-break:break-word;overflow-wrap:break-word;">${parts.headingHtml}</h1>
               <p class="cs-body" style="margin:0 0 26px 0;font-family:${SANS};font-size:15px;line-height:1.62;color:#4B5563;word-break:break-word;overflow-wrap:break-word;">${parts.introHtml}</p>
               ${parts.bodyHtml}
               <p class="cs-muted" style="margin:24px 0 0 0;font-family:${SANS};font-size:13.5px;line-height:1.62;color:#52525B;word-break:break-word;overflow-wrap:break-word;">${parts.footnoteHtml}</p>

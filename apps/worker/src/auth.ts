@@ -28,8 +28,8 @@ export const hostCookieName = (request: Request, name: string) => (isHttps(reque
 
 /** The `Set-Cookie` that keeps `value` as the cookie `name` for `maxAge` seconds, out of reach of scripts and other sites' requests. */
 export function hostCookie(request: Request, name: string, value: string, maxAge: number): string {
-  const secure = isHttps(request) ? "; Secure" : "";
-  return `${hostCookieName(request, name)}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure}`;
+  const sameSite = isHttps(request) ? "None; Secure; Partitioned" : "Lax";
+  return `${hostCookieName(request, name)}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=${sameSite}`;
 }
 
 const SESSION_COOKIE = "session_token";

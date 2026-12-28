@@ -78,7 +78,7 @@ function writePolicy(host: string, https: boolean, scriptHashes: readonly string
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'self'",
+    "frame-ancestors 'self' https://app.makeithappenstrategies.net",
     `report-uri ${CSP_REPORT_PATH}`,
   ].join("; ");
 }

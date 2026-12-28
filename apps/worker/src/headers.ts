@@ -12,7 +12,6 @@ import { versionOf } from "./version";
 
 /** `config.action_dispatch.default_headers`, as Rails 7.1 sets them. */
 const DEFAULT_HEADERS: [string, string][] = [
-  ["X-Frame-Options", "SAMEORIGIN"],
   ["X-XSS-Protection", "0"],
   ["X-Content-Type-Options", "nosniff"],
   ["X-Permitted-Cross-Domain-Policies", "none"],

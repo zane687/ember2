@@ -33,8 +33,8 @@ export const HANGS_EXPLAINED =
 export const CONFIRM_STOP_HANGS = "Are you sure you want to turn off hangs? Any hang going on will end, and Ember will forget the SFU app's keys.";
 
 /** What the second card says its Cameras switch lets people do, and its Screen sharing switch. */
-export const CAMERAS_EXPLAINED = "People can turn their camera on in a hang.";
-export const SCREENS_EXPLAINED = "People can share their screen in a hang, from a computer.";
+export const CAMERAS_EXPLAINED = "One person at a time can turn their camera on in a hang.";
+export const SCREENS_EXPLAINED = "One person at a time can share their screen in a hang, from a computer.";
 
 /** What the Video quality card says of it, and what each quality is called, and sends, under its name. */
 export const VIDEO_EXPLAINED =

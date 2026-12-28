@@ -1292,6 +1292,49 @@ describe("A hang's camera", () => {
     stop();
   });
 
+  it("isn't asked of the browser while another person's camera is on, which its person hears instead", async () => {
+    const asked = browserCamera();
+    const said = vi.fn();
+    const stop = hearHang(said);
+    const room = await joined([person(grace, { video: true })]);
+    room.take();
+
+    showHangCamera(true);
+    await settled();
+    expect(asked).not.toHaveBeenCalled();
+    expect(said).toHaveBeenCalledExactlyOnceWith(CAMERAS_FULL);
+    expect(joinedHang()).toMatchObject({ camera: null });
+
+    // Once she turns hers off, it's the browser's to ask.
+    room.receive({ type: "huddle.changed", person: person(grace) });
+    showHangCamera(true);
+    await settled();
+    expect(asked).toHaveBeenCalledOnce();
+    expect(joinedHang()).toMatchObject({ camera });
+    stop();
+  });
+
+  it("doesn't open a chosen camera while another person's camera is on", async () => {
+    const asked = browserCamera();
+    const said = vi.fn();
+    const stop = hearHang(said);
+    const room = await joined([person(grace, { video: true })]);
+    room.take();
+
+    chooseHangDevice("camera", "rear");
+    await settled();
+    expect(asked).not.toHaveBeenCalled();
+    expect(said).toHaveBeenCalledExactlyOnceWith(CAMERAS_FULL);
+    expect(joinedHang()).toMatchObject({ camera: null });
+
+    room.receive({ type: "huddle.changed", person: person(grace) });
+    chooseHangDevice("camera", "rear");
+    await settled();
+    expect(asked).toHaveBeenCalledOnce();
+    expect(joinedHang()).toMatchObject({ camera });
+    stop();
+  });
+
   it.each([
     ["the hang shows as many cameras as it does", CAMERAS_FULL],
     ["an administrator has cameras off", CAMERAS_OFF],
@@ -1468,15 +1511,18 @@ describe("Watching the others in a hang", () => {
     await watchedRound(["0", grace]);
     room.take();
 
-    // Linus's is asked for beside hers, on the connection the tab has.
+    // Linus's waits while hers is on, since a hang shows one camera at a time.
     room.receive({ type: "huddle.changed", person: person(linus, { video: true }) });
-    expect(taken("video")).toEqual([{ type: "huddle.listen", kind: "video", watch: [grace.id, linus.id] }]);
+    expect(taken("video")).toEqual([]);
+    expect([...joinedHang()!.watched.keys()]).toEqual([grace.id]);
+
+    // Once hers goes off, Linus's is asked for on the connection the tab has.
+    room.receive({ type: "huddle.changed", person: person(grace) });
+    expect(taken("video")).toEqual([{ type: "huddle.listen", kind: "video", watch: [linus.id] }]);
     await watchedRound(["1", linus]);
-    expect([...joinedHang()!.watched.keys()]).toEqual([grace.id, linus.id]);
+    expect([...joinedHang()!.watched.keys()]).toEqual([linus.id]);
     room.take();
 
-    room.receive({ type: "huddle.changed", person: person(grace) });
-    expect([...joinedHang()!.watched.keys()]).toEqual([linus.id]);
     room.receive({ type: "huddle.left", userId: linus.id });
     expect(joinedHang()!.watched).toEqual(new Map());
     // Neither is anyone to ask the room about: it stops sending what's no longer published.
@@ -1503,13 +1549,13 @@ describe("Watching the others in a hang", () => {
     openHang(false);
     expect(room.take()).toEqual([]);
 
-    // until the hang is opened again, on a new connection.
+    // until the hang is opened again, on a new connection, watching the first camera that's on.
     openHang(true);
     expect(joinedHang()).toMatchObject({ open: true });
-    expect(room.take()).toEqual([{ type: "huddle.listen", kind: "video", fresh: true, watch: [grace.id, linus.id] }]);
-    await watchedRound(["0", grace], ["1", linus]);
+    expect(room.take()).toEqual([{ type: "huddle.listen", kind: "video", fresh: true, watch: [grace.id] }]);
+    await watchedRound(["0", grace]);
     expect(connection()).not.toBe(watching);
-    expect([...joinedHang()!.watched.keys()]).toEqual([grace.id, linus.id]);
+    expect([...joinedHang()!.watched.keys()]).toEqual([grace.id]);
   });
 
   it("asks at once for nobody's when the hang closes during a round, once that round is over", async () => {
@@ -1571,6 +1617,7 @@ describe("Watching the others in a hang", () => {
     const hearing = connection();
     await watchedRound(["0", grace]);
     const watching = connection();
+    room.receive({ type: "huddle.changed", person: person(grace) });
     room.receive({ type: "huddle.joined", person: person(linus, { audio: false, video: true }) });
     room.take();
 
@@ -1579,11 +1626,11 @@ describe("Watching the others in a hang", () => {
     expect(joinedHang()!.watched).toEqual(new Map());
     expect([hearing.connectionState, voices().length]).toEqual(["new", 1]);
     await wait(LISTEN_AGAIN_MS[0]);
-    expect(room.take()).toEqual([{ type: "huddle.listen", kind: "video", fresh: true, watch: [grace.id, linus.id] }]);
+    expect(room.take()).toEqual([{ type: "huddle.listen", kind: "video", fresh: true, watch: [linus.id] }]);
 
     // Unanswered, where a round of listening has the tab join again, a round of watching is only asked again.
     await wait(ANSWER_TIMEOUT_MS + LISTEN_AGAIN_MS[0] * 2);
-    expect(room.take()).toEqual([{ type: "huddle.listen", kind: "video", fresh: true, watch: [grace.id, linus.id] }]);
+    expect(room.take()).toEqual([{ type: "huddle.listen", kind: "video", fresh: true, watch: [linus.id] }]);
     expect(room.closedWith).toBeUndefined();
     expect(joinedHang()).toMatchObject({ connected: true });
     expect([hearing.connectionState, voices().length]).toEqual(["new", 1]);
@@ -2084,7 +2131,7 @@ describe("A screen shared in a hang", () => {
     const asked = browserScreen();
     const said = vi.fn();
     const stop = hearHang(said);
-    const room = await joined([person(grace, { screen: true }), person(linus, { screen: true })]);
+    const room = await joined([person(grace, { screen: true })]);
     room.take();
 
     shareHangScreen(true);
@@ -2093,8 +2140,8 @@ describe("A screen shared in a hang", () => {
     expect(said).toHaveBeenCalledExactlyOnceWith(SCREENS_FULL);
     expect(joinedHang()).toMatchObject({ screen: null });
 
-    // Once one of them stops, it's the browser's to ask.
-    room.receive({ type: "huddle.changed", person: person(linus) });
+    // Once she stops, it's the browser's to ask.
+    room.receive({ type: "huddle.changed", person: person(grace) });
     shareHangScreen(true);
     await settled();
     expect(asked).toHaveBeenCalledOnce();
@@ -2235,14 +2282,18 @@ describe("Watching the screens shared in a hang", () => {
     await sharedRound(["0", grace]);
     room.take();
 
+    // Linus's waits while hers is shared, since a hang shows one screen at a time.
     room.receive({ type: "huddle.changed", person: person(linus, { screen: true }) });
-    expect(taken("screen")).toEqual([{ type: "huddle.listen", kind: "screen", watch: [grace.id, linus.id] }]);
+    expect(taken("screen")).toEqual([]);
+    expect([...joinedHang()!.screens.keys()]).toEqual([grace.id]);
+
+    // Once hers stops, Linus's is asked for on the connection the tab has.
+    room.receive({ type: "huddle.changed", person: person(grace) });
+    expect(taken("screen")).toEqual([{ type: "huddle.listen", kind: "screen", watch: [linus.id] }]);
     await sharedRound(["1", linus]);
-    expect([...joinedHang()!.screens.keys()]).toEqual([grace.id, linus.id]);
+    expect([...joinedHang()!.screens.keys()]).toEqual([linus.id]);
     room.take();
 
-    room.receive({ type: "huddle.changed", person: person(grace) });
-    expect([...joinedHang()!.screens.keys()]).toEqual([linus.id]);
     room.receive({ type: "huddle.left", userId: linus.id });
     expect(joinedHang()!.screens).toEqual(new Map());
     expect(taken("screen")).toEqual([]);
@@ -2288,6 +2339,7 @@ describe("Watching the screens shared in a hang", () => {
     await watchedRound(["0", grace]);
     await sharedRound(["0", grace]);
     const [, hearing, pictured, watching] = FakeConnection.all;
+    room.receive({ type: "huddle.changed", person: person(grace, { video: true }) });
     room.receive({ type: "huddle.joined", person: person(linus, { audio: false, screen: true }) });
     room.take();
 
@@ -2296,7 +2348,7 @@ describe("Watching the screens shared in a hang", () => {
     expect(joinedHang()!.screens).toEqual(new Map());
     expect([hearing!.connectionState, pictured!.connectionState, voices().length, joinedHang()!.watched.size]).toEqual(["new", "new", 1, 1]);
     await wait(LISTEN_AGAIN_MS[0]);
-    expect(room.take()).toEqual([{ type: "huddle.listen", kind: "screen", fresh: true, watch: [grace.id, linus.id] }]);
+    expect(room.take()).toEqual([{ type: "huddle.listen", kind: "screen", fresh: true, watch: [linus.id] }]);
     expect(room.closedWith).toBeUndefined();
   });
 });

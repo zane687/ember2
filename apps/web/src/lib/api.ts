@@ -276,6 +276,10 @@ export async function joinWorkspace(joinCode: string, person: SignUp, photo: Cho
   return (await request<{ user: Me }>(`/api/join/${joinCode}`, { method: "POST", body: userBody(person, photo) })).user;
 }
 
+export async function joinMih(ticket: string, password: string): Promise<Me> {
+  return (await request<{ user: Me }>("/api/join/mih", { method: "POST", body: JSON.stringify({ ticket, password }) })).user;
+}
+
 /**
  * Signs up while anyone may, as someone new, with the photo they chose, if any, and the token of
  * Turnstile's check while the page shows one, and signs this browser in as them. A check that didn't

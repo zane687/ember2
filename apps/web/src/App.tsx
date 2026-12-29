@@ -23,6 +23,7 @@ import { OutsideConnectPage } from "@/components/outside-connect-page";
 import { PasswordResetPage } from "@/components/password-reset-page";
 import { SetupPage } from "@/components/setup-page";
 import { SignInPage } from "@/components/sign-in-page";
+import { isMihJoin, MihJoinPage } from "@/components/mih-join-page";
 import { TitleBar } from "@/components/title-bar";
 import { TransferPage } from "@/components/transfer-page";
 import { WelcomePage } from "@/components/welcome-page";
@@ -128,7 +129,7 @@ export function App() {
           // invitation's and Email domain's, whose links' secrets leave the address as they go.
           const { pathname } = location;
           const atJoin = joinCodeFromPath(pathname) !== null || pathname === SIGN_UP_PATH || pathname === INVITATION_PATH || pathname === EMAIL_SIGN_UP_PATH;
-          if (user && atJoin) navigate("/", { replace: true });
+          if (user && (atJoin || (pathname === SIGN_IN_PATH && isMihJoin()))) navigate("/", { replace: true });
           const signingIn = pathname === SIGN_IN_PATH || pathname === PASSWORD_RESET_PATH;
           // Someone signed out goes to sign in, and comes back here afterwards. A sign-in link signs them in itself.
           if (workspace.setup === "complete" && !user && !signingIn && !atJoin && location.pathname !== TRANSFER_PATH) {
@@ -281,6 +282,7 @@ export function App() {
     if (atEmailSignUp) return <EmailSignUpPage workspace={workspace} onJoined={joined} />;
     if (joinCode !== null || atSignUp) return <JoinPage workspace={workspace} joinCode={joinCode} onJoined={joined} />;
     if (atPasswordReset) return <PasswordResetPage workspace={workspace} />;
+    if (atSignIn && isMihJoin()) return <MihJoinPage workspace={workspace} onJoined={joined} />;
     return <SignInPage workspace={workspace} onSignedIn={signedIn} />;
   };
   // Keyed by who's signed in, so whoever signs in, or in another tab, doesn't see the last page's flash.

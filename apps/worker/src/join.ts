@@ -29,12 +29,13 @@ import { BLOCKED_WORDS_REFUSED } from "@ember/protocol/blocked-words";
 import { waitUntil } from "./runtime";
 import { authenticate, clientOf, newSessionToken, sessionCookie, tokenDigest } from "./auth";
 import { userFormOf, userFormPhoto } from "./avatars";
-import { jsonBodyOf } from "./bodies";
+import { bodyUpTo, jsonBodyOf } from "./bodies";
 import { originFor } from "./custom-domain";
 import type { Env } from "./env";
 import { emailLinkDigest, newEmailLink } from "./invitations";
 import { appPage, empty, formAnswer, home, signInFirst, signUpRefusal } from "./pages";
 import { passwordHasher } from "./passwords";
+import { urlOf } from "./request-url";
 import { passedTurnstile, turnstileKeysFor } from "./turnstile";
 import { signInNeededWith, workspace, type NameRefusal, type OnlyWay } from "./workspace";
 import type { NewPerson } from "./workspace-store";
@@ -152,6 +153,64 @@ export async function join(request: Request, env: Env, code: string): Promise<Re
   if (user === "off") return formAnswer(signInInsteadOf("link_off"), 403);
   if (user === "agent's name" || user === "blocked words") return nameRefused(user, form.name);
   if (!user) return emailAddressTaken(form.emailAddress);
+  return formAnswer({ user } satisfies { user: Me }, 201, sessionCookie(request, token));
+}
+
+// Only this deployment accepts first-day invitations, and only its CRM can supply a person's details.
+const MIH_CHAT = "https://ember2.chat-iq.workers.dev";
+const MIH_REDEEM = "https://app.makeithappenstrategies.net/api/onboarding/chat/redeem";
+const expiredTicket = () => formAnswer({ error: "Chat-IQ setup timed out. Return to the CRM and try again." }, 422);
+const unavailable = () => formAnswer({ error: "Couldn’t reach MIH CRM. Please try again." }, 503);
+const limitedMihJoin = () => formAnswer({ error: "Too many attempts. Please try again shortly." }, 429);
+const joiningDisabled = () => formAnswer({ error: "Joining is turned off. Contact your manager." }, 403);
+
+/** Redeem the ticket once. Never forward the incoming request, password, session or a redirect. */
+async function mihProfile(ticket: string): Promise<{ name: string; emailAddress: string } | Response> {
+  try {
+    const response = await fetch(MIH_REDEEM, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (response.status === 429) return limitedMihJoin();
+    if (response.status !== 200) return response.status >= 400 && response.status < 500 ? expiredTicket() : unavailable();
+    const profile: unknown = JSON.parse((await bodyUpTo(response, 4_096)) ?? "");
+    if (!profile || typeof profile !== "object" || !("name" in profile) || !("emailAddress" in profile)) return unavailable();
+    const { name, emailAddress } = profile;
+    return typeof name === "string" && typeof emailAddress === "string" ? { name, emailAddress } : unavailable();
+  } catch {
+    return unavailable();
+  }
+}
+
+/** A CRM invitation can create an ordinary member. It never proves ownership of an existing address. */
+export async function joinFromMih(request: Request, env: Env): Promise<Response> {
+  if (urlOf(request).origin !== MIH_CHAT) return formAnswer({ error: "Not found" }, 404);
+  if (await authenticate(request, env)) return signedInAlready();
+  const body = await jsonBodyOf(request);
+  if (!body || typeof body !== "object" || !("ticket" in body) || !("password" in body) || Object.keys(body).length !== 2) return expiredTicket();
+  const { ticket, password } = body;
+  if (typeof ticket !== "string" || !/^[\w-]{43}$/.test(ticket) || typeof password !== "string") return expiredTicket();
+  const refusal = passwordRefusal(password);
+  if (refusal) return refusal;
+  const client = clientOf(request, env);
+  const link = await workspace(env).beginMihJoin(client.ip ?? "unknown");
+  if (link === "limited") return limitedMihJoin();
+  if (link !== "joins") return joiningDisabled();
+
+  const profile = await mihProfile(ticket);
+  if (profile instanceof Response) return profile;
+  const form = parseSignUp({ ...profile, password });
+  if (typeof form === "string") return signUpRefusal(form);
+  const person = await personOf(env, form, null);
+  if (person instanceof Response) return person;
+  const token = newSessionToken();
+  const user = await workspace(env).joinFromMih(person, await tokenDigest(token, env.SESSION_SECRET), client);
+  if (!user) return formAnswer({ error: "You already have a Chat-IQ account. Sign in to continue." }, 409);
+  if (user === "agent's name" || user === "blocked words") return nameRefused(user, form.name);
+  if (typeof user === "string") return joiningDisabled();
   return formAnswer({ user } satisfies { user: Me }, 201, sessionCookie(request, token));
 }
 

@@ -216,7 +216,7 @@ import { health, isUpPath, up } from "./health";
 import { forgetHangRelay, forgetHangs, saveHangRelay, saveHangs } from "./hangs/settings";
 import { finishSsoSignIn, forgetSso, saveSso, ssoBackchannelLogout, ssoConnectionFor, ssoRefusal, startSsoSignIn } from "./sso";
 import { invite, lookUpEmailLink, resendInvitation, revokeInvitation } from "./invitations";
-import { askForEmailLink, emailSignUpPage, invitationPage, join, joinCodeOf, joinPage, joinWithEmailLink, signUp, signUpPage } from "./join";
+import { askForEmailLink, emailSignUpPage, invitationPage, join, joinCodeOf, joinFromMih, joinPage, joinWithEmailLink, signUp, signUpPage } from "./join";
 import { checkResendApiKey } from "./mail";
 import { manifest, manifestFormatOf } from "./manifest";
 import {
@@ -1979,6 +1979,7 @@ function apiAction(request: Request, env: Env, pathname: string): (() => Respons
   if (pathname === "/api/rooms/new" && request.method === "GET") return () => newRoomForm(request, env);
   if (pathname === "/api/directs" && request.method === "POST") return () => startDirect(request, env);
   if (pathname === "/api/join" && request.method === "POST") return () => signUp(request, env);
+  if (pathname === "/api/join/mih" && request.method === "POST") return () => joinFromMih(request, env);
   if (pathname === "/api/join/invitation" && request.method === "POST") return () => joinWithEmailLink(request, env, "invitation");
   if (pathname === "/api/join/email" && request.method === "POST") return () => joinWithEmailLink(request, env, "email_domain");
   if (pathname === "/api/email_links" && request.method === "POST") return () => askForEmailLink(request, env);
@@ -2152,7 +2153,7 @@ async function route(request: Request, env: Env, pathname: string): Promise<Resp
 function failure(request: Request, pathname: string, error: unknown): Response {
   // A JSON body over the limit is refused as too large, rather than failed on.
   if (error instanceof BodyTooLarge) return problem(413, error.message);
-  const holdsSecrets = pathname === "/api/first_run" || pathname === "/api/first_run/check" || pathname === RECOVERY_PATH;
+  const holdsSecrets = pathname === "/api/first_run" || pathname === "/api/first_run/check" || pathname === "/api/join/mih" || pathname === RECOVERY_PATH;
   console.error(`${request.method} ${withoutBotKeys(pathname)} failed:`, holdsSecrets ? "500 Internal Server Error" : error);
   if (pathname.startsWith("/api/")) return problem(500, "Something went wrong");
   if (isBotPath(pathname)) return exception(500);

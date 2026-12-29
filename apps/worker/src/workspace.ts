@@ -1314,6 +1314,7 @@ export class Workspace extends DurableObject<Env> {
   /** Counts the starts and ends of bans and lifted bans, so a read of the banned addresses that overlapped one isn't kept. */
   private banChanges = 0;
   private readonly signInAttempts = new AddressLimit(SIGN_IN_ATTEMPTS, SIGN_IN_WINDOW_MS);
+  private readonly mihJoins = new AddressLimit(30, 60_000);
   private readonly signUps = new AddressLimit(SIGN_UPS_PER_ADDRESS, SIGN_UP_WINDOW_MS);
   private readonly emailLinkAsks = new AddressLimit(EMAIL_LINKS_PER_NETWORK, EMAIL_ASK_WINDOW_MS);
   private readonly passwordResetAsks = new AddressLimit(PASSWORD_RESETS_PER_NETWORK, EMAIL_ASK_WINDOW_MS);
@@ -3020,6 +3021,19 @@ export class Workspace extends DurableObject<Env> {
       const link = await this.joinLink(code);
       return link === "joins" ? this.addMember(person, tokenDigest, client) : link;
     });
+  }
+
+  /** Limit CRM lookups before contacting the other server. A group may be joining on one network. */
+  async beginMihJoin(ip: string): Promise<JoinLink | "limited"> {
+    if (!this.mihJoins.attempt(ip)) return "limited";
+    const account = await this.joinableAccount();
+    return account ? this.joinLink(account.joinCode) : "not found";
+  }
+
+  /** Only after the Worker redeems a single-use CRM ticket. Keep the workspace code inside the object. */
+  async joinFromMih(person: Omit<NewPerson, "id">, tokenDigest: string, client: Client): ReturnType<Workspace["join"]> {
+    const account = await this.joinableAccount();
+    return account ? this.join(account.joinCode, person, tokenDigest, client) : "not found";
   }
 
   /**
